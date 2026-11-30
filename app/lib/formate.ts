@@ -1,16 +1,119 @@
+/*
+  DIE ZEITZONE STEHT JETZT DABEI (01.12.2026)
+
+  Der Dienst `app` laeuft ohne TZ (compose.yaml setzt sie nur fuer
+  `aufgaben`), Node rechnet dort also in UTC. Jede Uhrzeit in der Akte
+  stand deshalb eine Stunde zu frueh da, im Sommer zwei: Die Mail, deren
+  Zitatkopf "Am 12.11.2026 um 12:39 schrieb …" sagt, erschien in der
+  Akte mit 11:39. Die Formate nennen die Zone jetzt selbst -- dann stimmt
+  die Anzeige unabhaengig davon, wie der Rechner eingestellt ist.
+*/
+const ZONE = "Europe/Berlin";
+
 const ZEIT = new Intl.DateTimeFormat("de-DE", {
   day: "2-digit",
   month: "2-digit",
   year: "numeric",
   hour: "2-digit",
   minute: "2-digit",
+  timeZone: ZONE,
 });
 
 const TAG = new Intl.DateTimeFormat("de-DE", {
   day: "2-digit",
   month: "2-digit",
   year: "numeric",
+  timeZone: ZONE,
 });
+
+/** "2026-12-01" -- das Kalenderdatum in Deutschland, nicht in UTC. */
+const ISO_TAG = new Intl.DateTimeFormat("en-CA", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  timeZone: ZONE,
+});
+
+const UHR = new Intl.DateTimeFormat("de-DE", {
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: ZONE,
+});
+
+const WOCHENTAG = new Intl.DateTimeFormat("de-DE", { weekday: "long", timeZone: ZONE });
+
+const TAG_KURZ = new Intl.DateTimeFormat("de-DE", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "2-digit",
+  timeZone: ZONE,
+});
+
+const TAG_MONAT = new Intl.DateTimeFormat("de-DE", {
+  day: "numeric",
+  month: "short",
+  timeZone: ZONE,
+});
+
+const LANG = new Intl.DateTimeFormat("de-DE", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: ZONE,
+});
+
+/** Das heutige Datum in Deutschland als "JJJJ-MM-TT". */
+export function heuteIso(jetzt: Date = new Date()): string {
+  return ISO_TAG.format(jetzt);
+}
+
+/** Ganze Kalendertage von `von` bis `bis` (beides "JJJJ-MM-TT"). */
+export function tageZwischen(von: string, bis: string): number {
+  const a = Date.UTC(+von.slice(0, 4), +von.slice(5, 7) - 1, +von.slice(8, 10));
+  const b = Date.UTC(+bis.slice(0, 4), +bis.slice(5, 7) - 1, +bis.slice(8, 10));
+  return Math.round((b - a) / 86_400_000);
+}
+
+/**
+ * Wie Apple Mail die Zeit in einer Liste zeigt: heute die Uhrzeit,
+ * gestern "Gestern", in dieser Woche den Wochentag, sonst das Datum.
+ */
+export function listenzeit(wert: string | Date | null, jetzt: Date = new Date()): string {
+  if (!wert) return "—";
+  const d = new Date(wert);
+  const tage = tageZwischen(ISO_TAG.format(d), ISO_TAG.format(jetzt));
+  if (tage <= 0) return UHR.format(d);
+  if (tage === 1) return "Gestern";
+  if (tage < 7) return WOCHENTAG.format(d);
+  return TAG_KURZ.format(d);
+}
+
+/**
+ * Die Zeit über einer Nachricht im Verlauf: "Heute, 06:39",
+ * "Gestern, 23:11", "Montag, 06:39", "19. Nov., 06:39".
+ */
+export function verlaufszeit(wert: string | Date | null, jetzt: Date = new Date()): string {
+  if (!wert) return "—";
+  const d = new Date(wert);
+  const tage = tageZwischen(ISO_TAG.format(d), ISO_TAG.format(jetzt));
+  const uhr = UHR.format(d);
+  if (tage <= 0) return `Heute, ${uhr}`;
+  if (tage === 1) return `Gestern, ${uhr}`;
+  if (tage < 7) return `${WOCHENTAG.format(d)}, ${uhr}`;
+  if (ISO_TAG.format(d).slice(0, 4) === ISO_TAG.format(jetzt).slice(0, 4)) {
+    return `${TAG_MONAT.format(d)}, ${uhr}`;
+  }
+  return TAG.format(d);
+}
+
+/** "Donnerstag, 19. November 2026 um 06:39" -- für den Tooltip. */
+export function zeitLang(wert: string | Date | null): string {
+  if (!wert) return "—";
+  return LANG.format(new Date(wert)).replace(/, (\d{2}:\d{2})$/, " um $1");
+}
 
 export function zeitpunkt(wert: string | Date | null): string {
   if (!wert) return "—";

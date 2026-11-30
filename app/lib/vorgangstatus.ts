@@ -382,6 +382,32 @@ export function ohneAntwortGeschlossen(ist: Ist): boolean {
 }
 
 /**
+ * Darf zu diesem Vorgang jetzt ein Entwurf nachgezogen werden?
+ *
+ * Bis zum 01.12.2026 stand diese Regel nur im GET von
+ * app/api/vorgang/[id]/route.ts, weil der Schalter in der Akte sie dort
+ * abfragte. Seit die Akte ihren Stand selbst auf dem Server laedt,
+ * fragen zwei Stellen dasselbe -- und eine Regel an zwei Stellen ist
+ * eine, die irgendwann an einer davon falsch ist. Darum steht sie hier.
+ */
+export function entwurfNachziehbar(v: {
+  heikel: boolean;
+  kategorie: string;
+  offene_entwuerfe: number;
+  hat_eingang: boolean;
+  ohne_antwort_grund: string | null;
+}): boolean {
+  return (
+    v.heikel !== true &&
+    v.offene_entwuerfe === 0 &&
+    v.hat_eingang === true &&
+    v.kategorie !== "werbung" &&
+    !(HEIKLE_KATEGORIEN as string[]).includes(v.kategorie) &&
+    !(v.ohne_antwort_grund ?? "").trim()
+  );
+}
+
+/**
  * Teilt die Nachrichten einer Akte in "zu entscheiden" und "Verlauf".
  *
  * WARUM DAS EINE EIGENE FUNKTION IST (07.11.2026)

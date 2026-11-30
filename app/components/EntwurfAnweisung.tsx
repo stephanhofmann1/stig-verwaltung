@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { WeisungAnzeige } from "@/components/Herkunft";
+import { ZeichenFunkeln } from "@/components/Zeichen";
 
 /**
  * Anweisung geben und den Entwurf neu erzeugen lassen.
@@ -123,21 +124,38 @@ export function EntwurfAnweisung(p: Props) {
   const fassungen = [...p.fassungen].sort((a, b) => b.fassung - a.fassung);
   const jetzt = fassungen[0]?.fassung ?? 1;
 
+  /*
+    EINE ZEILE STATT EINES FORMULARS (01.12.2026)
+
+    Beschriftung, zweizeiliges Feld, Knopfreihe mit Hinweis -- das waren
+    gut 150 Pixel zwischen dem Entwurf und "Senden". Jetzt steht das Feld
+    in einer Zeile mit seinem Knopf, wie die Eingabe in Nachrichten, und
+    waechst erst, wenn man mehr schreibt. Was es tut, sagt der Platzhalter.
+  */
   return (
-    <div className="abschnitt">
-      <label className="feld">
-        Was soll anders werden?
+    <div className="anweisung">
+      <div className="anweisung-zeile">
+        <ZeichenFunkeln />
         <textarea
           value={anweisung}
           onChange={(e) => setAnweisung(e.target.value)}
-          rows={2}
+          onKeyDown={(e) => {
+            // Wie in Nachrichten: Eingabe schickt ab, Umschalt+Eingabe
+            // macht eine neue Zeile.
+            if (e.key === "Enter" && !e.shiftKey && reicht && !gesperrt) {
+              e.preventDefault();
+              void schicke(
+                { anweisung },
+                `Neu erzeugt. Der alte Text steht als Fassung ${jetzt} in der Historie.`,
+              );
+            }
+          }}
+          rows={1}
           spellCheck
           disabled={gesperrt}
-          placeholder="kürzer · frag nach dem Zählerstand · freundlicher, der zahlt sonst pünktlich · auf Englisch"
+          aria-label="Was soll anders werden?"
+          placeholder="Was soll anders werden? (z. B. kürzer)"
         />
-      </label>
-
-      <div className="knopfreihe">
         <button
           onClick={() =>
             schicke(
@@ -147,34 +165,34 @@ export function EntwurfAnweisung(p: Props) {
           }
           disabled={gesperrt || !reicht}
         >
-          {laeuft ? "Erzeugt…" : "Neu erzeugen"}
+          {laeuft ? "Schreibt…" : "Neu formulieren"}
         </button>
-        {!reicht && !meldung && (
-          <span className="rueckmeldung">
-            Schreib in eigenen Worten, was anders werden soll.
-          </span>
-        )}
-        {p.weisungen.length > 0 && !meldung && (
-          <span className="rueckmeldung" data-art="info">
-            {p.weisungen.length} dauerhafte Weisung
-            {p.weisungen.length === 1 ? "" : "en"} wirkt mit.
-          </span>
-        )}
-        {meldung && (
-          <span
-            className="rueckmeldung"
-            data-art={
-              meldung.art === "gut"
-                ? "gut"
-                : meldung.art === "warn"
-                  ? "warn"
-                  : "fehler"
-            }
-          >
-            {meldung.text}
-          </span>
-        )}
       </div>
+
+      {(meldung || p.weisungen.length > 0) && (
+        <div className="knopfreihe">
+          {p.weisungen.length > 0 && !meldung && (
+            <span className="rueckmeldung" data-art="info">
+              {p.weisungen.length} dauerhafte Weisung
+              {p.weisungen.length === 1 ? "" : "en"} wirkt mit.
+            </span>
+          )}
+          {meldung && (
+            <span
+              className="rueckmeldung"
+              data-art={
+                meldung.art === "gut"
+                  ? "gut"
+                  : meldung.art === "warn"
+                    ? "warn"
+                    : "fehler"
+              }
+            >
+              {meldung.text}
+            </span>
+          )}
+        </div>
+      )}
 
       {/*
         NUR EIN SATZ, NICHT VIER (07.11.2026)
@@ -196,7 +214,7 @@ export function EntwurfAnweisung(p: Props) {
       {/* Kein <details> im <p>: Der Browser bricht den Absatz an der
           Stelle auf, weil details kein Satzinhalt ist. */}
       <details className="erklaerung">
-        <summary>Was geht an das Sprachmodell?</summary>
+        <summary>Was geht an die KI?</summary>
         Die Anweisung, der bisherige Entwurf, der Mailverlauf des
         Vorgangs und die dauerhaften Weisungen.
       </details>

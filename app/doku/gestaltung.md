@@ -227,7 +227,45 @@ Frei auf Weiß, ohne Rahmen und ohne Zebrastreifen; Kopf klein und grau.
 `.akte-kopf` · `.aktenzeichen` (kleine Zeile über dem Titel, z. B.
 „Vorgang 0006“) · `.akte-meta` · `.verlauf` · `.eintrag` (mit
 `data-richtung="aus"` als graue Fläche) · `.eintrag-kopf` · `.absender` ·
-`.eintrag-text`
+`.eintrag-text` — so stehen Objekt, Einheit und Mietverhältnis.
+
+### Vorgangsakte (seit 01.12.2026)
+
+Die Akte eines Vorgangs ist eine Konversation wie in Apple Mail, mit den
+Angaben rechts wie im Informationsfenster des Finders
+(`app/vorgang/[id]/page.tsx`, Abschnitt 18 in `globals.css`):
+
+- `.akte` — Hülle mit Containerabfrage: zwei Spalten ab 52 rem **Breite der
+  Akte**, nicht des Fensters (mit Seitenleiste ist das Fenster breit und
+  die Akte schmal)
+- `.zurueck` — „‹ Vorgänge“ oben links
+- `.akte-titel` — Titel und daneben `.statuswahl` mit `.segmente`
+  (Segmentschalter Offen · Wartet · Erledigt)
+- `.lage` mit `data-art` (`entscheiden` blau, `handeln` orange,
+  `warten` Ring, `erledigt` grün, `still`) — **ein** Satz, was dran ist;
+  der Text kommt aus `lib/vorgangslage.ts`, nicht aus der Seite
+- `.akte-raster` · `.akte-haupt` · `.akte-seite` (die Angaben, klebt beim
+  Scrollen) · `.akte-abschnitt` · `.akte-abschnitt-kopf`
+- `.faden` · `.nachricht` (ein `<details>`; zu ist es eine Zeile mit
+  `.absenderkreis`, `.nachricht-vorschau`) · `.mailteil` (Signatur und
+  zitierter Verlauf als Pille zum Aufklappen) · `.klammer` (Anhänge)
+- `.angaben` (`<dl>`, Bezeichnung über dem Wert in der Spalte, daneben auf
+  dem Telefon) · `.angabe-wert` · `.angabe-zusatz` · `.aufklappwahl`
+  (Auswahl, die wie Text aussieht) · `.steuer` · `.steuer-schritt` (der
+  zweite Schritt mit Begründung) · `.textknopf` · `.angaben-mehr`
+- `.vorgangsgruppe` · `.vorgangsliste` · `.vorgangszeile` — die Liste unter
+  `/vorgaenge`, gruppiert nach dem, was zu tun ist
+
+Regeln dazu:
+
+- Eine Mail zeigt nur, was in ihr **neu** ist. Zitat und Signatur trennt
+  `lib/mailtext.ts` ab; sie bleiben mit einem Klick erreichbar. Gelöscht
+  wird nichts.
+- Der Zustand eines Vorgangs steht in **einem** Satz (`.lage`), nicht in
+  mehreren Meldungskästen.
+- Bedienung steht dort, wo sie wirkt: der Status im Kopf, Kategorie und
+  Sperre in ihrer Zeile der Angaben. Keine Erklärungsabsätze unter den
+  Knöpfen — was eine Erklärung braucht, sagt der zweite Schritt.
 
 ### Ziffern
 
@@ -246,6 +284,10 @@ das bereits von allein — `.ziffern` ist für Zahlen im Fließtext.
 - `.blatt` mit `.blatt-kopf`, `.blatt-inhalt`, `.blatt-fuss` — ein
   `<dialog>` in der Mitte wie „Neue E-Mail“; heute für „Neuer Vorgang“
 - `.titel-rechts` — Zähler und Knopf rechts im Seitentitel
+- `.anweisung` mit `.anweisung-zeile` — „Was soll anders werden?“ am
+  Entwurf: eine Zeile mit Funken und Knopf wie die Eingabe in Nachrichten
+- `.entwurf-notiz` — die Notiz der KI zum Entwurf, eine leise Zeile mit
+  Funken (`--zeichen-funken`)
 
 Was die KI darf und was nicht, steht im Kopf von `lib/assistent.ts` und
 `lib/vorgangsvorschlag.ts`: lesen und vorschlagen ja, anlegen nur per

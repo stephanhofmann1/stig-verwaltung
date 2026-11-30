@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ZeichenKlammer } from "@/components/Zeichen";
 
 /**
  * Anhänge an einem Entwurf: sehen, anhängen, entfernen.
@@ -142,18 +143,16 @@ export function Anhaenge(p: Props) {
 
   return (
     <div className="anhaenge">
-      <p className="anhaenge-kopf">
-        <span>
-          {liste.length === 0
-            ? "Keine Anhänge"
-            : `${liste.length} ${liste.length === 1 ? "Anhang" : "Anhänge"}`}
-        </span>
-        {liste.length > 0 && (
+      {/* "Keine Anhänge" stand bis zum 01.12.2026 als eigene Zeile über
+          dem Knopf -- eine Auskunft, die der leere Platz schon gibt. */}
+      {liste.length > 0 && (
+        <p className="anhaenge-kopf">
+          <span>{`${liste.length} ${liste.length === 1 ? "Anhang" : "Anhänge"}`}</span>
           <span className="anhaenge-mass" data-eng={eng ? "ja" : undefined}>
             {lesbar(kodiert)} in der Mail
           </span>
-        )}
-      </p>
+        </p>
+      )}
 
       <ul className="anhaenge-liste">
         {liste.map((a) => (
@@ -187,11 +186,16 @@ export function Anhaenge(p: Props) {
         </p>
       )}
 
+      {/* Ein stiller Knopf statt "Datei auswählen / Keine ausgewählt":
+          Das Dateifeld des Browsers steht unsichtbar im Knopf und
+          oeffnet beim Klick dieselbe Auswahl. */}
       {p.aenderbar && (
-        <label className="anhaenge-feld">
-          <span>{busy ? "Lädt…" : "Datei anhängen"}</span>
+        <label className="anhaenge-feld" data-busy={busy ? "ja" : undefined}>
+          <ZeichenKlammer />
+          <span>{busy ? "Lädt…" : "Anhang hinzufügen"}</span>
           <input
             ref={feld}
+            className="unsichtbar"
             type="file"
             multiple
             accept=".pdf,.png,.jpg,.jpeg,.heic,application/pdf,image/png,image/jpeg,image/heic"
