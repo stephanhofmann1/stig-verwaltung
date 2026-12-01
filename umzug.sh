@@ -19,7 +19,13 @@ cd "$(dirname "$0")"
 [ -f .env ] || { echo "Keine .env vorhanden."; exit 1; }
 hole() { sed -n "s/^$1=//p" .env | head -n1; }
 : > leer.env
-export DB_PASSWORT="$(hole DB_PASSWORT)"
+# Compose prüft beim Aufruf ALLE Werte aus compose.yaml, nicht nur die,
+# die dieser Befehl braucht. Darum wie in migrieren.sh: die Liste aus der
+# compose.yaml lesen, nicht von Hand pflegen (erster Probelauf am
+# 02.12.2026 scheiterte an SITZUNG_GEHEIMNIS, bevor er etwas tat).
+for V in $(grep -oE '\$\{[A-Z_][A-Z0-9_]*' compose.yaml | sed 's/^\${//' | sort -u); do
+  export "$V=$(hole "$V")"
+done
 
 psql_stig() {
   docker compose --env-file leer.env \
