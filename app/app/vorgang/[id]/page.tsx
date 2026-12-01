@@ -382,15 +382,25 @@ export default async function Vorgangsakte({
               <div>
                 <dt>Kontakt</dt>
                 <dd>
-                  <span className="angabe-wert">{kontakt}</span>
+                  {kopf.kontakt_email &&
+                  kopf.kontakt_email.toLowerCase() === kontakt.trim().toLowerCase() ? (
+                    <a className="angabe-wert" href={`mailto:${kopf.kontakt_email}`}>
+                      {kontakt}
+                    </a>
+                  ) : (
+                    <span className="angabe-wert">{kontakt}</span>
+                  )}
                   {kopf.kontakt_firma && kopf.kontakt_firma !== kontakt && (
                     <span className="angabe-zusatz">{kopf.kontakt_firma}</span>
                   )}
-                  {kopf.kontakt_email && (
-                    <a className="angabe-zusatz" href={`mailto:${kopf.kontakt_email}`}>
-                      {kopf.kontakt_email}
-                    </a>
-                  )}
+                  {/* Heisst der Kontakt wie seine Adresse (info@…), steht sie
+                      nicht zweimal da -- dann ist der Name selbst der Verweis. */}
+                  {kopf.kontakt_email &&
+                    kopf.kontakt_email.toLowerCase() !== kontakt.trim().toLowerCase() && (
+                      <a className="angabe-zusatz" href={`mailto:${kopf.kontakt_email}`}>
+                        {kopf.kontakt_email}
+                      </a>
+                    )}
                 </dd>
               </div>
             )}

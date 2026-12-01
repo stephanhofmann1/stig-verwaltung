@@ -224,6 +224,20 @@ describe("zitiere", () => {
     assert.match(zitiere(eltern), /\n> \n/);
   });
 
+  /**
+   * Die Umwandlung aus HTML setzt Leerzeilen zwischen jede Zeile. Eine
+   * Rechnungsmail auf stig-immobilien.de hatte 27 leere von 39 Zeilen --
+   * jede stand als "> " im Entwurf und in der Mail an den Empfaenger.
+   */
+  test("mehrere Leerzeilen werden eine, kein Wort faellt weg", () => {
+    const z = zitiere({
+      ...eltern,
+      koerper_text: "\n\nSehr geehrter Herr Hofmann,\n\n\n\nanbei die Rechnung.\n \n\t\nGruss",
+    });
+    assert.match(z, /\n\n> Sehr geehrter Herr Hofmann,\n> \n> anbei die Rechnung\.\n> \n> Gruss$/);
+    assert.doesNotMatch(z, /> \s*\n> \s*\n/, "zwei leere Zitatzeilen hintereinander");
+  });
+
   test("Windows-Zeilenenden werden sauber behandelt", () => {
     const z = zitiere({ ...eltern, koerper_text: "Eins\r\nZwei" });
     assert.match(z, /\n> Eins\n> Zwei/);
