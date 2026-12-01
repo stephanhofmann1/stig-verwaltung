@@ -135,6 +135,11 @@ describe("Objektumzug: Skript und Ablauf", () => {
     assert.ok(sicherung > 0 && umzug > sicherung);
   });
 
+  test("alle Compose-Werte werden gesetzt, nicht nur das DB-Passwort", () => {
+    // Sonst bricht docker compose ab, bevor irgendetwas läuft.
+    assert.match(skript, /grep -oE '\\\$\\\{\[A-Z_\]\[A-Z0-9_\]\*' compose\.yaml/);
+  });
+
   test("eine leere Sicherung bricht ab", () => {
     assert.match(skript, /Sicherung ist leer -- Abbruch/);
   });
