@@ -128,35 +128,53 @@ function Spalte({
   );
 }
 
+/*
+  EINGEKLAPPT SEIT 01.12.2026
+
+  Die Übersicht bleibt -- sie ist der Ort, an dem steht, was von selbst
+  läuft und was wartet. Aber sie stand mit zwei Absätzen und drei Spalten
+  vor der ersten Zeile, die etwas zu tun verlangt, und wer die Seite zum
+  zehnten Mal öffnet, scrollt an 600 Pixeln Bekanntem vorbei. Jetzt steht
+  ein Satz da, und der Rest liegt eine Zeile tiefer, wie jede andere
+  Erklärung der Verwaltung auch (doku/gestaltung.md).
+*/
 export function MahnAblauf() {
   return (
     <>
       <p className="hinweis">
-        Zweimal täglich (voreingestellt 7 und 18 Uhr) läuft die Buchhaltung
-        von selbst: Kontoumsätze holen, Zahlungen zuordnen, Mieten stellen,
-        Mahnstufen rechnen. Das Ergebnis dieser Läufe ist diese Seite — eine
-        Vorschlagsliste. Angestoßen wird jede Mahnung einzeln von dir, und
-        versendet wird sie erst, wenn du den Entwurf in der Freigabe gelesen
-        und gesendet hast.
+        Die Mahnstufen rechnet die Buchhaltung zweimal täglich von selbst.
+        Angestoßen wird jede Mahnung einzeln von dir — und versendet erst nach
+        deiner Freigabe.
       </p>
-      <p className="hinweis">
-        Dass der Versand nicht von selbst läuft, ist eine Festlegung und
-        keine fehlende Funktion. Die Fehler sind nicht gleich teuer: Ein zu
-        spät beantworteter Interessent kostet einen Lead. Eine falsch
-        verschickte Kündigung kostet ein Mietverhältnis und möglicherweise
-        einen Prozess. Darum darf die Software beim Antworten vorarbeiten und
-        bei Post an Mieter nur vorschlagen.
-      </p>
+      <details className="erklaerung">
+        <summary>So läuft das Mahnwesen</summary>
+        <p className="hinweis">
+          Zweimal täglich (voreingestellt 7 und 18 Uhr) läuft die Buchhaltung
+          von selbst: Kontoumsätze holen, Zahlungen zuordnen, Mieten stellen,
+          Mahnstufen rechnen. Das Ergebnis dieser Läufe ist diese Seite — eine
+          Vorschlagsliste. Angestoßen wird jede Mahnung einzeln von dir, und
+          versendet wird sie erst, wenn du den Entwurf in der Freigabe gelesen
+          und gesendet hast.
+        </p>
+        <p className="hinweis">
+          Dass der Versand nicht von selbst läuft, ist eine Festlegung und
+          keine fehlende Funktion. Die Fehler sind nicht gleich teuer: Ein zu
+          spät beantworteter Interessent kostet einen Lead. Eine falsch
+          verschickte Kündigung kostet ein Mietverhältnis und möglicherweise
+          einen Prozess. Darum darf die Software beim Antworten vorarbeiten und
+          bei Post an Mieter nur vorschlagen.
+        </p>
 
-      <div className="karten">
-        <Spalte titel="Läuft nachts von selbst" zeilen={VON_SELBST} art="gut" />
-        <Spalte titel="Wartet auf dich" zeilen={WARTET} art="warn" />
-        <Spalte
-          titel="Tut die Software nie von selbst"
-          zeilen={NIE}
-          art="fehl"
-        />
-      </div>
+        <div className="karten">
+          <Spalte titel="Läuft nachts von selbst" zeilen={VON_SELBST} art="gut" />
+          <Spalte titel="Wartet auf dich" zeilen={WARTET} art="warn" />
+          <Spalte
+            titel="Tut die Software nie von selbst"
+            zeilen={NIE}
+            art="fehl"
+          />
+        </div>
+      </details>
     </>
   );
 }

@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { one, query } from "@/lib/db";
-import { tag } from "@/lib/formate";
+import { heuteIso, tag } from "@/lib/formate";
+import { KURZLISTE_GRENZE, vorgaengeZumMietverhaeltnis } from "@/lib/vorgangsliste";
+import { VorgangKurzliste } from "@/components/VorgangZeile";
 import { angemeldeteSitzung } from "@/lib/anmeldung";
 import {
   dokumenteFuer,
@@ -255,7 +257,10 @@ export default async function Mietverhaeltnisseite({
     // bleibt die Liste leer statt die Seite zu verlieren.
   }
 
-  const dokumente = await dokumenteFuer({ mietverhaeltnis_id: id });
+  const [dokumente, vorgaenge] = await Promise.all([
+    dokumenteFuer({ mietverhaeltnis_id: id }),
+    vorgaengeZumMietverhaeltnis(kopf.kontakt_id, kopf.einheit_id, kopf.beginn),
+  ]);
   const bilder = dokumente.filter((d) => istBild(d.mime_typ));
   const akten = dokumente.filter((d) => !istBild(d.mime_typ));
 
@@ -301,10 +306,12 @@ export default async function Mietverhaeltnisseite({
             <span>{STATUS_TEXT[kopf.status] ?? kopf.status}</span>
             <span className="ziffern">{euro(jetzt.miete.summe)} je Monat</span>
             {offeneMonate.length > 0 && (
-              <span className="marker" data-art="heikel">
+              // Fuehrt zu den Rueckstaenden: Dort wird entschieden, ob und
+              // wie gemahnt wird (01.12.2026 -- vorher eine Sackgasse).
+              <Link href="/mahnwesen" className="marker" data-art="heikel">
                 {offeneMonate.length} Monat
                 {offeneMonate.length === 1 ? "" : "e"} offen
-              </span>
+              </Link>
             )}
           </div>
         </div>
@@ -379,6 +386,31 @@ export default async function Mietverhaeltnisseite({
           )}
         </dd>
       </dl>
+
+      {/* --- Vorgänge (01.12.2026) ---
+          Alles, was mit diesem Mieter läuft, und was seit seinem Einzug an
+          seiner Einheit hängt. Steht direkt unter den Kontaktdaten: Wer
+          hier nachsieht, will meist wissen, was gerade los ist. */}
+      <VorgangKurzliste
+        zeilen={vorgaenge}
+        heute={heuteIso()}
+        grenze={KURZLISTE_GRENZE}
+        ohneHaus
+        leer="Mit diesem Mieter gibt es keinen Vorgang."
+        vorlage={
+          darfSchreiben
+            ? {
+                objekt_id: kopf.objekt_id,
+                einheit_id: kopf.einheit_id,
+                kontakt_id: kopf.kontakt_id,
+                kontakt_name: kopf.mieter,
+                kontakt_email: emails[0]?.email ?? "",
+                kategorie: "mieter",
+                bezug: `${kopf.mieter} · ${kopf.einheit} · ${kopf.objekt}`,
+              }
+            : undefined
+        }
+      />
 
       {/* --- Laufzeit --- */}
       <div className="titelzeile" style={{ marginTop: "2rem" }}>

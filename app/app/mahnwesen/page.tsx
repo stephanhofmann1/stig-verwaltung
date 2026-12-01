@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { query } from "@/lib/db";
 import { mahnstand } from "@/lib/rueckstaende";
 import { objektSicht } from "@/lib/objektsicht";
@@ -286,7 +287,9 @@ export default async function Mahnwesen() {
                 {aufteilung.nurBeobachten.map((r) => (
                   <tr key={r.mietverhaeltnis_id}>
                     <td>
-                      <strong>{r.kontakt_name}</strong>
+                      <Link className="mahn-name" href={`/mietverhaeltnis/${r.mietverhaeltnis_id}`}>
+                        {r.kontakt_name}
+                      </Link>
                       <div className="hinweis">{r.begruendung}</div>
                     </td>
                     <td>{r.einheit}</td>

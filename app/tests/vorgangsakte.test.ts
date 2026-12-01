@@ -280,7 +280,13 @@ describe("Die Liste: geordnet nach dem, was zu tun ist", () => {
   });
 
   test("die Vorschau kommt aus der juengsten Nachricht, die kein Entwurf ist", () => {
-    assert.match(liste, /n\.status NOT IN \('verworfen', 'entwurf'\)/);
-    assert.match(liste, /vorschau\(z\.letzte_text/);
+    // Seit dem 01.12.2026 eine gemeinsame Abfrage fuer Liste, Einheit,
+    // Haus und Mietverhaeltnis (lib/vorgangsliste.ts) und eine Zeile
+    // (components/VorgangZeile.tsx).
+    const lib = readFileSync(new URL("../lib/vorgangsliste.ts", import.meta.url), "utf8");
+    const zeile = readFileSync(new URL("../components/VorgangZeile.tsx", import.meta.url), "utf8");
+    assert.match(lib, /n\.status NOT IN \('verworfen', 'entwurf'\)/);
+    assert.match(zeile, /vorschau\(z\.letzte_text/);
+    assert.match(liste, /\$\{VORGANG_ZEILE_SQL\}/);
   });
 });

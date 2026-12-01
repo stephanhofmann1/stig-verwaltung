@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { one } from "@/lib/db";
-import { tag } from "@/lib/formate";
+import { one, query } from "@/lib/db";
+import { heuteIso, tag } from "@/lib/formate";
+import { KURZLISTE_GRENZE, offeneVorgaengeZumObjekt } from "@/lib/vorgangsliste";
+import { fristenLage, type FristZeile } from "@/lib/kennzahlen";
+import { VorgangKurzliste } from "@/components/VorgangZeile";
+import { FristRegister } from "@/components/CockpitFristen";
 import { baujahrAusNotizen, dokumenteFuer, istBild } from "@/lib/dokumente";
 import {
   eigeneMietverhaeltnisse,
@@ -82,7 +86,18 @@ export default async function Objektseite({
   const zahlen = objektKennzahlen(einheiten);
   const mitVertrag = eigeneMietverhaeltnisse(einheiten);
 
-  const dokumente = await dokumenteFuer({ objekt_id: id });
+  const [dokumente, vorgaenge, fristZeilen] = await Promise.all([
+    dokumenteFuer({ objekt_id: id }),
+    offeneVorgaengeZumObjekt(id),
+    query<FristZeile>(
+      `SELECT bezeichnung, faellig_am::text, grundlage, betrag::text, haengt_an, objekt_id
+         FROM frist
+        WHERE objekt_id = $1 AND erledigt_am IS NULL
+        ORDER BY faellig_am`,
+      [id],
+    ),
+  ]);
+  const fristen = fristenLage(fristZeilen, new Date());
   // Kaufpreis, Finanzierung und die daraus gerechnete Lage. Gibt null
   // zurueck, wenn es das Objekt nicht gibt -- das ist oben schon
   // abgefangen, der Zweig bleibt trotzdem stehen.
@@ -220,6 +235,29 @@ export default async function Objektseite({
           Einheiten &amp; Mietverhältnisse
         </Link>
       </div>
+
+      {/* --- Was an diesem Haus offen ist (01.12.2026) ---
+          Offene Vorgänge und Fristen des Hauses. Bis heute führte von hier
+          kein Weg zu ihnen, und die Fristen im Cockpit führten nirgendwo
+          hin. Jetzt führen sie hierher. */}
+      <VorgangKurzliste
+        titel="Offene Vorgänge"
+        zeilen={vorgaenge}
+        heute={heuteIso()}
+        grenze={KURZLISTE_GRENZE}
+        ohneHaus
+        leer="An diesem Haus ist gerade nichts offen."
+        vorlage={darfSchreiben ? { objekt_id: id, bezug: kopf.name } : undefined}
+      />
+      {fristen.length > 0 && (
+        <section className="kurzliste">
+          <div className="titelzeile">
+            <h2>Fristen</h2>
+            <span className="zaehler ziffern">{fristen.length}</span>
+          </div>
+          <FristRegister fristen={fristen} ohneZiel />
+        </section>
+      )}
 
       {/* --- Einheiten --- */}
       <div className="titelzeile">
