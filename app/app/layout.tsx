@@ -7,6 +7,8 @@ import { Navi } from "@/components/Navi";
 import { NaviBoden } from "@/components/NaviBoden";
 import { angemeldeteSitzung } from "@/lib/anmeldung";
 import { zugaengeFuer } from "@/lib/zugang";
+import { KEKS_GESAMT } from "@/lib/gesamtsicht";
+import { cookies } from "next/headers";
 import { MandantWahl } from "@/components/MandantWahl";
 import { ObjektWahl } from "@/components/ObjektWahl";
 import { objektSicht } from "@/lib/objektsicht";
@@ -135,6 +137,9 @@ export default async function RootLayout({
   */
   const zugaenge = sitzung ? await zugaengeFuer(sitzung) : [];
   const aktiv = zugaenge.find((z) => z.mandant === sitzung?.mandant) ?? null;
+  // Gesamtsicht (db/042): nur, wenn es wirklich mehrere Bereiche gibt.
+  const gesamt =
+    zugaenge.length > 1 && (await cookies()).get(KEKS_GESAMT)?.value === "1";
 
   /*
     Die Objektsicht steht neben dem Mandanten, weil beide dieselbe Frage
@@ -191,12 +196,21 @@ export default async function RootLayout({
                 name: z.name,
                 kuerzel: z.kuerzel,
               }))}
+              gesamt={gesamt}
             />
             <ObjektWahl objekte={sicht.objekte} gewaehlt={sicht.gewaehlt} />
             <Navi benutzer={benutzer} />
           </div>
         </header>
-        <main className="rahmen">{children}</main>
+        <main className="rahmen">
+          {gesamt && (
+            <div className="gesamtsicht-hinweis" role="status">
+              Gesamtsicht über {zugaenge.map((z) => z.name).join(" und ")} – nur lesen. Zum Ändern links oben
+              einen Bereich wählen.
+            </div>
+          )}
+          {children}
+        </main>
         {/*
           Die Fußnavigation steht nach <main> und nicht darin: Sie gehört
           zu keiner Seite, sondern zur Anwendung -- wie die Kopfzeile, nur

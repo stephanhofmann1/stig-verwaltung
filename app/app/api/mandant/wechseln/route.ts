@@ -1,3 +1,4 @@
+import { KEKS_GESAMT } from "@/lib/gesamtsicht";
 import { NextResponse } from "next/server";
 import { angemeldeteSitzung } from "@/lib/anmeldung";
 import { baueSitzung, COOKIE_NAME, COOKIE_MAXALTER } from "@/lib/sitzung";
@@ -52,7 +53,10 @@ export async function POST(anfrage: Request) {
 
   // Schon da? Dann ist nichts zu tun -- und kein neues Cookie nötig.
   if (ziel === sitzung.mandant) {
-    return NextResponse.json({ ok: true, unveraendert: true });
+    // Derselbe Bereich -- aber vielleicht aus der Gesamtsicht heraus.
+    const gleich = NextResponse.json({ ok: true, unveraendert: true });
+    gleich.cookies.delete(KEKS_GESAMT);
+    return gleich;
   }
 
   const neu = await sitzungFuerMandant(sitzung, ziel);
@@ -68,6 +72,8 @@ export async function POST(anfrage: Request) {
     mandant: neu.mandant,
     rolle: neu.rolle,
   });
+  // Wer einen Bereich wählt, verlässt die Gesamtsicht (db/042).
+  antwort.cookies.delete(KEKS_GESAMT);
   antwort.cookies.set(COOKIE_NAME, baueSitzung(neu), {
     httpOnly: true,
     sameSite: "lax",
