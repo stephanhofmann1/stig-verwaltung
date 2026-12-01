@@ -18,6 +18,8 @@ import {
   type Holer,
   type ModellErgebnis,
   type PromptLage,
+  anredeName,
+  regelEntwurf,
 } from "../lib/agent";
 import {
   baueWeisungsblock,
@@ -428,5 +430,79 @@ describe("Prompt einer Nacherzeugung", () => {
     const lang = baueNutzertext({ ...LAGE, eingang: "a".repeat(10_000) });
     assert.ok(lang.includes("a".repeat(100)));
     assert.ok(lang.length < 9_000);
+  });
+});
+
+/**
+ * Die Anrede in den Textbausteinen (01.12.2026).
+ *
+ * Auf stig-immobilien.de lag ein Entwurf "Guten Tag info," zur Freigabe:
+ * Ohne Anzeigenamen nahm die Anrede den Teil der Mailadresse vor dem @.
+ * Die Regel jetzt: Ein falscher Name ist schlimmer als keiner.
+ */
+describe("anredeName: ein falscher Name ist schlimmer als keiner", () => {
+  test("Postfaecher bekommen keinen Namen", () => {
+    assert.equal(anredeName(null, "info@example.org"), null);
+    assert.equal(anredeName("", "rechnung@example.org"), null);
+    assert.equal(anredeName(null, "no-reply@example.org"), null);
+    assert.equal(anredeName("info@example.org", "info@example.org"), null);
+  });
+
+  test("vorname.nachname@ ergibt den Vornamen", () => {
+    assert.equal(anredeName(null, "anna.beispiel@example.org"), "Anna");
+    assert.equal(anredeName(null, "anna_beispiel@example.org"), "Anna");
+  });
+
+  test("ein einzelnes Wort vor dem @ ist kein sicherer Name", () => {
+    assert.equal(anredeName(null, "abeispiel@example.org"), null);
+    assert.equal(anredeName(null, "anna@example.org"), null);
+    assert.equal(anredeName(null, "a.beispiel@example.org"), null);
+    assert.equal(anredeName(null, "anna1990.b@example.org"), null);
+  });
+
+  test("Personen mit Anzeigenamen: der Vorname", () => {
+    assert.equal(anredeName("Anna Beispiel", "x@example.org"), "Anna");
+    assert.equal(anredeName("anna beispiel", "x@example.org"), "Anna");
+    assert.equal(anredeName("Dr. Anna Beispiel", "x@example.org"), "Anna");
+  });
+
+  test("Herr und Frau bleiben mit dem Nachnamen stehen", () => {
+    assert.equal(anredeName("Herr Becker", "x@example.org"), "Herr Becker");
+    assert.equal(anredeName("Frau Dr. Beispiel", "x@example.org"), "Frau Beispiel");
+  });
+
+  test("Firmen, Aemter und Gewerke bekommen keinen Namen", () => {
+    assert.equal(anredeName("Sanitär Pro", "x@example.org"), null);
+    assert.equal(anredeName("Glas & Rahmen Becker GmbH", "x@example.org"), null);
+    assert.equal(anredeName("Elektro Beispiel e.K.", "x@example.org"), null);
+    assert.equal(anredeName("Stadt Beispiel, Amt für Wohnen", "x@example.org"), null);
+    assert.equal(anredeName("Info Team", "x@example.org"), null);
+    assert.equal(anredeName("Mieter 12", "x@example.org"), null);
+  });
+
+  test("die Textbausteine gruessen dann ohne Namen", () => {
+    const fall = {
+      vorgang_id: "v",
+      referenz: "V-0006",
+      kategorie: "rechnung" as const,
+      heikel: false,
+      herkunft: "email",
+      betreff: "Rechnung 2026-11-000049",
+      nachricht_id: "n",
+      von_name: null,
+      von_email: "info@example.org",
+      koerper_text: "anbei erhalten Sie die Rechnung.",
+      kontakt_id: null,
+    };
+    const rechnung = regelEntwurf(fall);
+    assert.ok(rechnung?.text.startsWith("Guten Tag,\n"), rechnung?.text);
+    const mieter = regelEntwurf({ ...fall, kategorie: "mieter", von_name: "Anna Beispiel" });
+    assert.ok(mieter?.text.startsWith("Hallo Anna,\n"), mieter?.text);
+    const handwerker = regelEntwurf({ ...fall, kategorie: "handwerker", von_name: "Herr Becker" });
+    assert.ok(handwerker?.text.startsWith("Guten Tag Herr Becker,\n"), handwerker?.text);
+    for (const k of ["interessent", "mieter", "handwerker", "rechnung"] as const) {
+      const t = regelEntwurf({ ...fall, kategorie: k })?.text ?? "";
+      assert.doesNotMatch(t, /^(Hallo|Guten Tag) info,/, k);
+    }
   });
 });
