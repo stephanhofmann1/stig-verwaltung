@@ -206,3 +206,19 @@ export function leseEmpfaenger(
   }
   return { ok: true, adressen };
 }
+
+/**
+ * Der Hinweis, den ein Entwurf ohne Empfaenger beim Anlegen des Vorgangs
+ * bekommt (lib/vorgangsvorschlag.ts). Wird der Empfaenger nachgetragen,
+ * ist er ueberholt -- sonst stuende in der Akte "Keine E-Mail-Adresse
+ * angegeben" direkt unter einer eingetragenen Adresse. Er stammt aus
+ * unserem Code, nicht von der KI; deshalb laesst er sich wortgleich
+ * wiederfinden und entfernen, ohne fremden Text anzufassen.
+ */
+export const HINWEIS_OHNE_EMPFAENGER =
+  "Keine E-Mail-Adresse angegeben — vor dem Senden eintragen oder den Text als Brief verwenden.";
+
+export function ohneEmpfaengerHinweis(notiz: string | null): string | null {
+  if (!notiz || !notiz.includes(HINWEIS_OHNE_EMPFAENGER)) return notiz;
+  return notiz.replace(HINWEIS_OHNE_EMPFAENGER, "").trim() || null;
+}

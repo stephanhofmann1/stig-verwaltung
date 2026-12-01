@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { query, tx } from "@/lib/db";
-import { leseEmpfaenger } from "@/lib/kontaktdaten";
+import { leseEmpfaenger, ohneEmpfaengerHinweis } from "@/lib/kontaktdaten";
 import { angemeldeteSitzung } from "@/lib/anmeldung";
 import { sendeEntwurf, verwirfEntwurf } from "@/lib/versand";
 import {
@@ -298,8 +298,13 @@ async function setzeEmpfaenger(
   if (!gelesen.ok) return { ok: false, fehler: gelesen.fehler, status: 400 };
 
   return tx(async (c) => {
-    const alt = await c.query<{ an_emails: string[]; vorgang_id: string; kontakt_id: string | null }>(
-      `SELECT n.an_emails, n.vorgang_id, v.kontakt_id
+    const alt = await c.query<{
+      an_emails: string[];
+      agent_notiz: string | null;
+      vorgang_id: string;
+      kontakt_id: string | null;
+    }>(
+      `SELECT n.an_emails, n.agent_notiz, n.vorgang_id, v.kontakt_id
          FROM nachricht n
          JOIN vorgang v ON v.id = n.vorgang_id
         WHERE n.id = $1 AND n.status = 'entwurf' AND n.richtung = 'aus'
@@ -310,10 +315,12 @@ async function setzeEmpfaenger(
     if (!zeile) {
       return { ok: false as const, fehler: "Entwurf nicht gefunden oder schon versendet", status: 404 };
     }
-    await c.query(`UPDATE nachricht SET an_emails = $2 WHERE id = $1`, [
-      nachrichtId,
-      gelesen.adressen,
-    ]);
+    // Mit dem Empfaenger erledigt sich der Hinweis "Keine E-Mail-Adresse
+    // angegeben". Andere Teile der Notiz bleiben stehen.
+    await c.query(
+      `UPDATE nachricht SET an_emails = $2, agent_notiz = $3 WHERE id = $1`,
+      [nachrichtId, gelesen.adressen, ohneEmpfaengerHinweis(zeile.agent_notiz)],
+    );
     await c.query(
       `INSERT INTO protokoll (vorgang_id, nachricht_id, ereignis, details)
        VALUES ($1, $2, 'entwurf_empfaenger_geaendert', $3)`,

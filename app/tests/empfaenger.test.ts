@@ -1,7 +1,12 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { HOECHSTENS_EMPFAENGER, leseEmpfaenger } from "../lib/kontaktdaten";
+import {
+  HINWEIS_OHNE_EMPFAENGER,
+  HOECHSTENS_EMPFAENGER,
+  leseEmpfaenger,
+  ohneEmpfaengerHinweis,
+} from "../lib/kontaktdaten";
 
 /*
   Empfänger eines Entwurfs nachtragen (01.12.2026).
@@ -100,5 +105,35 @@ describe("Empfänger: Schnittstelle, Versand und Karte", () => {
   test("die Karte sperrt Senden ohne Empfänger und zeigt das Feld im Kopf", () => {
     assert.match(karte, /<EmpfaengerFeld/);
     assert.match(karte, /disabled=\{busy \|\| laeuft \|\| ohneEmpfaenger\}/);
+  });
+
+  test("mit dem Empfänger verschwindet der Hinweis „Keine E-Mail-Adresse angegeben“", () => {
+    const teil = route.slice(route.indexOf("async function setzeEmpfaenger"));
+    assert.match(teil, /agent_notiz = \$3/);
+    assert.match(teil, /ohneEmpfaengerHinweis\(zeile\.agent_notiz\)/);
+  });
+
+  test("der Hinweis beim Anlegen kommt aus derselben Konstante", () => {
+    const vorschlag = readFileSync(new URL("../lib/vorgangsvorschlag.ts", import.meta.url), "utf8");
+    assert.match(vorschlag, /HINWEIS_OHNE_EMPFAENGER/);
+    assert.doesNotMatch(vorschlag, /Keine E-Mail-Adresse angegeben/);
+  });
+});
+
+describe("ohneEmpfaengerHinweis", () => {
+  test("nur der Hinweis: die Notiz wird leer", () => {
+    assert.equal(ohneEmpfaengerHinweis(HINWEIS_OHNE_EMPFAENGER), null);
+  });
+
+  test("mit KI-Vermerk davor: der Vermerk bleibt", () => {
+    assert.equal(
+      ohneEmpfaengerHinweis(`Mit KI vorgeschrieben beim Anlegen des Vorgangs. ${HINWEIS_OHNE_EMPFAENGER}`),
+      "Mit KI vorgeschrieben beim Anlegen des Vorgangs.",
+    );
+  });
+
+  test("andere Notizen bleiben unberührt, auch mit Zeilenumbruch", () => {
+    assert.equal(ohneEmpfaengerHinweis("Bitte Termin bestätigen.\nRückruf erbeten."), "Bitte Termin bestätigen.\nRückruf erbeten.");
+    assert.equal(ohneEmpfaengerHinweis(null), null);
   });
 });

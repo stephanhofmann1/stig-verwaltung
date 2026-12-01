@@ -21,6 +21,7 @@
  */
 
 import { one, query, tx } from "./db";
+import { HINWEIS_OHNE_EMPFAENGER } from "./kontaktdaten";
 import { frageModell, OHNE_SCHLUESSEL, type Holer, type Werkzeug } from "./ki";
 import { HEIKLE_KATEGORIEN, KATEGORIE_LABEL, type Kategorie } from "./typen";
 
@@ -449,9 +450,7 @@ export async function legeVorgangAn(
       const an = e.kontakt_email ? [e.kontakt_email] : [];
       const notiz =
         (kiText ? "Mit KI vorgeschrieben beim Anlegen des Vorgangs." : "") +
-        (an.length === 0
-          ? " Keine E-Mail-Adresse angegeben — vor dem Senden eintragen oder den Text als Brief verwenden."
-          : "");
+        (an.length === 0 ? ` ${HINWEIS_OHNE_EMPFAENGER}` : "");
       const n = await c.query<{ id: string }>(
         `INSERT INTO nachricht
            (vorgang_id, richtung, status, von_email, von_name, an_emails,
