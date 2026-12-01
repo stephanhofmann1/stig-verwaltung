@@ -3466,10 +3466,14 @@ a.angabe-zusatz:hover { text-decoration: underline; text-underline-offset: 0.15e
    Das Textfeld waechst mit dem Text, die Anweisung an die KI ist eine
    Zeile wie die Eingabe in Nachrichten, Anhaenge ein stiller Knopf. */
 
+/* Waechst mit dem Text -- aber nur bis etwa 16 Zeilen. Unter jeder
+   Antwort steht das Zitat der Mail, auf die sie antwortet (lib/versand.ts,
+   zitiere); das soll im Feld weiterscrollen, nicht die Karte aufblaehen.
+   Gesehen live am 01.12.2026 in Vorgang 0006. */
 .entwurf textarea {
   min-height: 7.5rem;
   field-sizing: content;
-  max-height: 70vh;
+  max-height: min(24rem, 60vh);
   overflow-y: auto;
 }
 

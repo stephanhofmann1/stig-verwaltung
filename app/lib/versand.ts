@@ -166,8 +166,15 @@ export function zitiere(eltern: {
       }).format(d)} schrieb ${wer}:`
     : `${wer} schrieb:`;
 
+  // Mehrere Leerzeilen werden eine (01.12.2026). Die Umwandlung aus HTML
+  // setzt sie zwischen jede Zeile -- eine Rechnungsmail hatte 27 leere von
+  // 39 Zeilen, und jede davon stand als "> " im Entwurf und in der Mail
+  // an den Empfaenger. Kein Wort faellt weg, nur der Leerraum.
   const zeilen = text
+    .replace(/^(?:[ \t]*\r?\n)+/, "")
     .split(/\r?\n/)
+    .map((z) => (z.trim() === "" ? "" : z))
+    .filter((z, i, alle) => !(z === "" && i > 0 && alle[i - 1] === ""))
     .map((z) => (z.startsWith(">") ? `>${z}` : `> ${z}`))
     .join("\n");
 

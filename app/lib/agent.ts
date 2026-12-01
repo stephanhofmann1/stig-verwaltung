@@ -191,21 +191,99 @@ export async function offeneFaelle(): Promise<Fall[]> {
   `);
 }
 
-function vorname(name: string | null, email: string): string {
+/*
+  DIE ANREDE (01.12.2026)
+
+  Bis heute nahm die Anrede ohne Anzeigenamen einfach den Teil der
+  Mailadresse vor dem @. Aus info@elektro-fatschi.de wurde so "Guten Tag
+  info," -- in einem Entwurf, der auf stig-immobilien.de zur Freigabe lag.
+  Ebenso wurde aus "Sanitär Pro" ein "Guten Tag Sanitär," und aus
+  stephan.hofmann@… ein "Hallo stephan.hofmann,".
+
+  Die Regel jetzt: Ein falscher Name ist schlimmer als keiner. Erkennt
+  anredeName() keinen Vornamen sicher, gruesst der Text ohne Namen
+  ("Guten Tag," / "Hallo,"). Erkannt wird:
+    - ein Anzeigename, der nach Person aussieht: kein Firmenwort, keine
+      Rechtsform, keine Ziffern -> der erste Name ("Anna Beispiel" -> Anna)
+    - "Herr Becker" / "Frau Beispiel" -> bleibt so ("Guten Tag Herr Becker,")
+    - "Dr. Anna Beispiel" -> Anna
+    - ohne Anzeigenamen: vorname.nachname@… -> Vorname. Alles andere
+      (info@, jbecker@, anna@) bleibt ohne Namen -- ob "jbecker" ein Name
+      ist, laesst sich nicht sicher sagen.
+*/
+
+/** Rechtsformen: Wer so heisst, ist eine Firma. */
+const RECHTSFORM =
+  /^(gmbh|ag|kg|ug|gbr|egbr|ohg|mbh|co|ltd|inc|e\.?\s?k|eg|kgaa|se|e\.?\s?v)$/i;
+
+/** Woerter, mit denen kein Vorname beginnt -- Postfaecher, Aemter, Gewerke. */
+const KEIN_VORNAME = new Set([
+  "info", "kontakt", "contact", "office", "mail", "post", "team", "service",
+  "kundenservice", "kundendienst", "buchhaltung", "rechnung", "rechnungen",
+  "verwaltung", "hausverwaltung", "support", "büro", "buero", "praxis",
+  "kanzlei", "zentrale", "vertrieb", "sales", "noreply", "no-reply",
+  "anfrage", "anfragen", "empfang", "sekretariat", "admin", "auftrag",
+  "bestellung", "hallo", "hello", "stadt", "gemeinde", "amt", "finanzamt",
+  "landkreis", "stadtwerke", "firma", "sanitär", "sanitaer", "elektro",
+  "heizung", "glaserei", "glas", "maler", "dachdecker", "bau", "haustechnik",
+  "immobilien", "versicherung", "energie", "schlüsseldienst", "reinigung",
+  "hausmeister", "handwerk", "tischlerei", "schreinerei", "wg-gesucht",
+  "kleinanzeigen", "interessent", "interessentin",
+]);
+
+const TITEL = /^(dr|prof|dipl|ing)\.?$/i;
+const BUCHSTABEN = /^[\p{L}][\p{L}'’-]*$/u;
+
+function grossAnfang(wort: string): string {
+  return wort.charAt(0).toLocaleUpperCase("de-DE") + wort.slice(1);
+}
+
+/**
+ * Der Name fuer die Anrede -- oder null, wenn keiner sicher ist.
+ * Exportiert, damit die Regeln oben pruefbar bleiben.
+ */
+export function anredeName(name: string | null, email: string): string | null {
   const n = (name ?? "").trim();
-  if (n && !n.includes("@")) return n.split(/\s+/)[0];
-  return email.split("@")[0];
+  if (n && !n.includes("@")) {
+    const woerter = n.split(/\s+/).map((w) => w.replace(/[,;:]+$/, ""));
+    if (woerter.some((w) => RECHTSFORM.test(w.replace(/\.$/, "")))) return null;
+    if (woerter.some((w) => /\d/.test(w))) return null;
+    if (/^(herr|frau)$/i.test(woerter[0]) && woerter.length >= 2) {
+      const nachname = woerter[woerter.length - 1];
+      return BUCHSTABEN.test(nachname)
+        ? `${grossAnfang(woerter[0].toLowerCase())} ${grossAnfang(nachname)}`
+        : null;
+    }
+    const ohneTitel = woerter.filter((w) => !TITEL.test(w));
+    const erstes = ohneTitel[0];
+    if (!erstes || erstes.length < 2 || !BUCHSTABEN.test(erstes)) return null;
+    if (KEIN_VORNAME.has(erstes.toLowerCase())) return null;
+    return grossAnfang(erstes);
+  }
+
+  const lokal = (email.split("@")[0] ?? "").toLowerCase();
+  if (!lokal || KEIN_VORNAME.has(lokal)) return null;
+  const teile = lokal.split(/[._-]+/).filter(Boolean);
+  if (teile.length < 2) return null;
+  const erstes = teile[0];
+  if (erstes.length < 3 || !BUCHSTABEN.test(erstes) || KEIN_VORNAME.has(erstes)) return null;
+  return grossAnfang(erstes);
+}
+
+/** "Guten Tag Anna" -- oder "Guten Tag", wenn kein Name sicher ist. */
+function gruss(wort: "Hallo" | "Guten Tag", name: string | null): string {
+  return name ? `${wort} ${name}` : wort;
 }
 
 /** Stufe 1: Regelwerk. Gibt null zurück, wenn kein Muster sicher passt. */
 export function regelEntwurf(f: Fall): { text: string; notiz: string } | null {
-  const anrede = vorname(f.von_name, f.von_email);
+  const anrede = anredeName(f.von_name, f.von_email);
 
   switch (f.kategorie) {
     case "interessent": {
       const link = waLink(f.referenz);
       return {
-        text: `Hallo ${anrede},
+        text: `${gruss("Hallo", anrede)},
 
 vielen Dank für Ihre Anfrage zur Westanlage 9.
 
@@ -226,7 +304,7 @@ Vorgang ${f.referenz}`,
 
     case "handwerker":
       return {
-        text: `Guten Tag ${anrede},
+        text: `${gruss("Guten Tag", anrede)},
 
 vielen Dank für Ihre Nachricht.
 
@@ -241,7 +319,7 @@ Vorgang ${f.referenz}`,
 
     case "mieter":
       return {
-        text: `Hallo ${anrede},
+        text: `${gruss("Hallo", anrede)},
 
 danke für deine Nachricht — ist angekommen.
 
@@ -256,7 +334,7 @@ Vorgang ${f.referenz}`,
 
     case "rechnung":
       return {
-        text: `Guten Tag ${anrede},
+        text: `${gruss("Guten Tag", anrede)},
 
 vielen Dank, die Rechnung ist bei uns eingegangen und wird geprüft.
 
