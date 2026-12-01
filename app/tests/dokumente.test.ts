@@ -142,7 +142,11 @@ describe("Der Dateityp wird am Inhalt erkannt", () => {
   test("istArt und istBild", () => {
     assert.equal(istArt("grundriss"), true);
     assert.equal(istArt("Grundriss"), false);
-    assert.equal(istArt("rechnung"), false);
+    // Seit db/038 (Akten) ist "rechnung" eine Art; eine Verwechslung mit
+    // dem Beleg ist es nicht -- ein Dokument der Art Rechnung ist ein
+    // Schriftstück, ein Beleg ist ein Buchungsvorgang.
+    assert.equal(istArt("rechnung"), true);
+    assert.equal(istArt("quittung"), false);
     assert.equal(istBild("image/png"), true);
     assert.equal(istBild("application/pdf"), false);
     assert.equal(istBild(null), false);
@@ -711,7 +715,7 @@ describe("db/029_dokument.sql", () => {
 // ---------------------------------------------------------------------------
 
 describe("Arten in Oberfläche, Bibliothek und Datenbank", () => {
-  test("alle drei nennen dieselben sechs", () => {
+  test("alle drei nennen dieselben Arten", () => {
     // components/DokumentArten.tsx wiederholt die Liste, weil die Bausteine
     // im Browser laufen und lib/dokumente.ts node:fs einbindet. Läuft die
     // Wiederholung auseinander, bietet das Formular eine Art an, die der
@@ -726,8 +730,10 @@ describe("Arten in Oberfläche, Bibliothek und Datenbank", () => {
     );
     assert.deepEqual(inOberflaeche, [...DOKUMENTARTEN]);
 
+    // Die Liste steht seit db/038 (Akten) dort; db/029 hatte die ersten sechs.
+    const artenSql = readFileSync(join(APP, "..", "db", "038_akten.sql"), "utf8");
     for (const art of DOKUMENTARTEN) {
-      assert.ok(sql.includes(`'${art}'`), `${art} fehlt in der Migration`);
+      assert.ok(artenSql.includes(`'${art}'`), `${art} fehlt in der Migration`);
       assert.equal(istArt(art), true);
     }
   });

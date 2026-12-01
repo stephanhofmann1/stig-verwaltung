@@ -9,10 +9,12 @@ import {
   type AnhangNutzlast,
 } from "./anhaenge";
 
-const ABSENDER =
-  process.env.ABSENDER_EMAIL ?? "verwaltung@stig-immobilien.de";
-const ABSENDER_NAME = process.env.ABSENDER_NAME ?? "STIG Immobilien";
-const MAIL_DOMAIN = ABSENDER.split("@")[1] ?? "stig-immobilien.de";
+// Gelesen bei jedem Aufruf, nicht beim Laden der Datei: Die Werte lassen
+// sich seit 01.12.2026 in der Verwaltung ändern (lib/einstellungen.ts) und
+// gelten dann sofort, ohne Neustart.
+const ABSENDER = () => process.env.ABSENDER_EMAIL || "verwaltung@stig-immobilien.de";
+const ABSENDER_NAME = () => process.env.ABSENDER_NAME || "STIG Immobilien";
+const MAIL_DOMAIN = () => ABSENDER().split("@")[1] ?? "stig-immobilien.de";
 
 /**
  * Die stille Kopie jeder ausgehenden Mail.
@@ -81,7 +83,7 @@ export function stilleKopie(
 ): string[] {
   if (!kopie || !kopie.includes("@")) return [];
   const klein = kopie.toLowerCase();
-  if (klein === ABSENDER.toLowerCase()) return [];
+  if (klein === ABSENDER().toLowerCase()) return [];
   // Steht die Adresse schon offen in An oder CC, braucht es keine
   // zweite, verdeckte Zustellung derselben Mail.
   const schon = [...an, ...cc].some((e) => e.toLowerCase() === klein);
@@ -90,7 +92,7 @@ export function stilleKopie(
 
 /** Erzeugt eine eigene Message-ID im Format <uuid@domain>. */
 export function neueMessageId(): string {
-  return `<${crypto.randomUUID()}@${MAIL_DOMAIN}>`;
+  return `<${crypto.randomUUID()}@${MAIL_DOMAIN()}>`;
 }
 
 /**
@@ -217,7 +219,7 @@ export async function erstelleEntwurf(opts: {
   const an = [bezug.von_email];
   const cc = [...(bezug.an_emails ?? []), ...(bezug.cc_emails ?? [])].filter(
     (e) =>
-      e.toLowerCase() !== ABSENDER.toLowerCase() &&
+      e.toLowerCase() !== ABSENDER().toLowerCase() &&
       e.toLowerCase() !== bezug.von_email.toLowerCase(),
   );
 
@@ -231,8 +233,8 @@ export async function erstelleEntwurf(opts: {
        RETURNING id`,
       [
         opts.vorgangId,
-        ABSENDER,
-        ABSENDER_NAME,
+        ABSENDER(),
+        ABSENDER_NAME(),
         an,
         Array.from(new Set(cc)),
         betreff,
@@ -408,7 +410,7 @@ export async function sendeEntwurf(
     try {
       const bcc = stilleKopie(kopie, n.an_emails, n.cc_emails);
       await transport.sendMail({
-        from: `${ABSENDER_NAME} <${ABSENDER}>`,
+        from: `${ABSENDER_NAME()} <${ABSENDER()}>`,
         to: n.an_emails,
         cc: n.cc_emails.length ? n.cc_emails : undefined,
         // Dieselbe stille Kopie wie im Resend-Zweig. Trüge sie nur ein
@@ -439,7 +441,7 @@ export async function sendeEntwurf(
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        from: `${ABSENDER_NAME} <${ABSENDER}>`,
+        from: `${ABSENDER_NAME()} <${ABSENDER()}>`,
         to: n.an_emails,
         cc: n.cc_emails.length ? n.cc_emails : undefined,
         // Siehe stilleKopie(): derselbe Satz Empfänger wie im
@@ -558,7 +560,7 @@ export async function sendeSystemmail(opts: {
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      from: `${ABSENDER_NAME} <${ABSENDER}>`,
+      from: `${ABSENDER_NAME()} <${ABSENDER()}>`,
       to: [opts.an],
       subject: opts.betreff,
       text: opts.text,

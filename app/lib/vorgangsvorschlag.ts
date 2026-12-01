@@ -35,8 +35,11 @@ export const KATEGORIEN: Kategorie[] = [
   "sonstige",
 ];
 
-const ABSENDER = process.env.ABSENDER_EMAIL ?? "verwaltung@stig-immobilien.de";
-const ABSENDER_NAME = process.env.ABSENDER_NAME ?? "STIG Immobilien";
+// Gelesen bei jedem Aufruf, nicht beim Laden der Datei: Die Werte lassen
+// sich seit 01.12.2026 in der Verwaltung ändern (lib/einstellungen.ts) und
+// gelten dann sofort, ohne Neustart.
+const ABSENDER = () => process.env.ABSENDER_EMAIL || "verwaltung@stig-immobilien.de";
+const ABSENDER_NAME = () => process.env.ABSENDER_NAME || "STIG Immobilien";
 
 // ---------------------------------------------------------------------------
 // Was das Formular zur Auswahl braucht
@@ -460,8 +463,8 @@ export async function legeVorgangAn(
          RETURNING id`,
         [
           vorgang.id,
-          ABSENDER,
-          ABSENDER_NAME,
+          ABSENDER(),
+          ABSENDER_NAME(),
           an,
           e.nachricht_betreff || e.betreff,
           e.nachricht_text.trim(),

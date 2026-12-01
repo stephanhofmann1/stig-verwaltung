@@ -3822,3 +3822,136 @@ a.marker:hover { text-decoration: underline; text-underline-offset: 0.15em; }
 .vorschlag-knopf:hover { filter: brightness(0.97); }
 .steuer > .angabe-wert,
 .steuer > .angabe-zusatz { width: fit-content; }
+
+/* ===========================================================================
+   19. Unterlagen: Akten und Posteingang, Einstellungen (seit 01.12.2026)
+   ===========================================================================
+
+   Akten wie der Finder: links der Ordnerbaum, rechts der Inhalt. Der
+   Posteingang wie eine Liste von Briefen, je Brief die Vorschläge der KI
+   als Schritte mit Ja und Nein. Keine neuen Farben -- es gelten die
+   Marken aus Abschnitt 1. */
+
+.akten-kopf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+.akten-kopf .segmente { flex-wrap: wrap; }
+.akten-suche input { min-width: 16rem; border-radius: var(--radius-rund); }
+
+.akten-raster {
+  display: grid;
+  grid-template-columns: minmax(12rem, 16rem) 1fr;
+  gap: 1.5rem;
+  align-items: start;
+}
+@media (max-width: 52rem) {
+  .akten-raster { grid-template-columns: 1fr; }
+  .akten-baum { max-height: 14rem; overflow-y: auto; }
+}
+
+.akten-baum {
+  position: sticky;
+  top: calc(var(--klebe-oben) + 0.5rem);
+  background: var(--flaeche-ruhig);
+  border-radius: var(--radius-m);
+  padding: 0.375rem;
+}
+.akten-zweig { list-style: none; margin: 0; padding: 0; }
+.akten-ordner,
+.akten-ordner:hover {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 0;
+  padding: 0.3125rem 0.5rem;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--fg);
+  font-size: var(--t-klein);
+  font-weight: 400;
+  text-align: left;
+}
+.akten-ordner:hover { background: var(--leiste-ueber); }
+.akten-ordner[data-aktiv="ja"] { background: var(--leiste-aktiv); font-weight: var(--g-kopf); }
+.akten-ordner[data-leer="ja"] { color: var(--fg-still); }
+
+.akten-pfad {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  font-size: var(--t-klein);
+  color: var(--fg-leise);
+}
+.akten-dok .betreff a { color: var(--fg); text-decoration: none; }
+.akten-dok .betreff a:hover { color: var(--akzent); }
+.akten-dok .zeit { display: flex; flex-direction: column; align-items: flex-end; gap: 0.25rem; }
+.akten-bearbeiten {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  background: var(--flaeche-ruhig);
+  border-radius: var(--radius-m);
+}
+.meldung progress { display: block; width: 100%; margin-top: 0.5rem; }
+
+/* Posteingang */
+.post-einreichen { display: flex; flex-direction: column; gap: 0.5rem; }
+.post-liste { display: flex; flex-direction: column; gap: 1rem; }
+.post-brief {
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--linie);
+  border-radius: var(--radius-l);
+  background: var(--flaeche);
+}
+.post-brief[data-heikel="ja"] { border-color: var(--warn); }
+.post-kopf { display: flex; justify-content: space-between; gap: 1rem; }
+.post-kopf h3 { margin: 0; font-size: var(--t-lese); }
+.post-kopf .hinweis { margin: 0.125rem 0 0; }
+.post-marken { display: flex; gap: 0.375rem; align-items: flex-start; }
+.post-zusammenfassung { margin: 0.75rem 0 0.25rem; line-height: var(--zh-lese); }
+.post-handlungen { list-style: none; margin: 0.75rem 0 0; padding: 0; counter-reset: schritt; }
+.post-handlung {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.625rem 0;
+  border-top: 1px solid var(--linie);
+}
+.post-handlung[data-status="abgelehnt"] .post-handlung-text { color: var(--fg-still); }
+.post-handlung-text { display: flex; flex-direction: column; gap: 0.125rem; flex: 1 1 18rem; }
+.post-handlung-text .hinweis { margin: 0; }
+.post-felder { flex: 1 1 100%; }
+.post-breit { grid-column: 1 / -1; }
+.post-text {
+  white-space: pre-wrap;
+  font-family: var(--schrift);
+  font-size: var(--t-klein);
+  background: var(--flaeche-ruhig);
+  padding: 0.75rem;
+  border-radius: var(--radius-m);
+}
+.post-fuss { margin-top: 0.75rem; }
+
+/* Einstellungen */
+.einstellung .betreff { display: flex; flex-direction: column; gap: 0.25rem; }
+.einstellung-feld { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.25rem; }
+.einstellung-feld .feld { flex: 1 1 18rem; }
+
+/* Ein Posten ohne Laufnummer (Einstellungen, Wege): zwei Spalten statt
+   drei -- sonst rutscht der Text in die 3 rem breite Nummernspalte. */
+.posten.ohne-nummer { grid-template-columns: minmax(0, 1fr) auto; }
+.posten.ohne-nummer .betreff { display: flex; flex-direction: column; gap: 0.125rem; }
+a.posten.ohne-nummer { color: var(--fg); text-decoration: none; }

@@ -74,6 +74,17 @@ const GRUPPEN: Gruppe[] = [
     ],
   },
   {
+    // Seit 01.12.2026: Papier kommt hier an und liegt hier. Eine eigene
+    // Gruppe, weil beides nicht zur Vermietung und nicht zum Geld gehoert
+    // -- ein Grundsteuerbescheid ist beides nicht, und gesucht wird er
+    // trotzdem.
+    titel: "Unterlagen",
+    punkte: [
+      { href: "/posteingang", text: "Posteingang" },
+      { href: "/akten", text: "Akten" },
+    ],
+  },
+  {
     titel: "Vermietung",
     punkte: [
       // Die Häuser standen bisher drei Klicks tief: Stammdaten -> eine
@@ -105,13 +116,11 @@ const GRUPPEN: Gruppe[] = [
     punkte: [
       { href: "/konten", text: "Kontoauszüge" },
       { href: "/zahlungen", text: "Zahlungen" },
-      { href: "/belege", text: "Belege" },
-      // Die Ablage steht neben den Belegen, nicht darin: Auf /belege
-      // geht es um den Abgleich gegen den Auszug -- offene Bewegungen,
-      // Zuordnungen. Hier geht es nur darum, dass ein Beleg ueberhaupt
-      // erfasst ist. Wer die Steuer vorbereitet, will nicht an 360
-      // offenen Bewegungen vorbei.
-      { href: "/ablage", text: "Ablage" },
+      // Die Ablage (Beleg erfassen mit Diktat) stand bis 01.12.2026 als
+      // eigener Punkt hier. Sie war als Anfang einer Dokumentenablage
+      // gedacht; die gibt es jetzt als Akten unter Unterlagen. Erreichbar
+      // bleibt sie ueber die Belege, zu denen sie gehoert.
+      { href: "/belege", text: "Belege", auch: ["/ablage"] },
       { href: "/mahnwesen", text: "Rückstände" },
     ],
   },
@@ -121,14 +130,15 @@ const GRUPPEN: Gruppe[] = [
       // Die Bankanbindung stand unter Geld, gehoert aber hierher: Sie
       // wird einmal eingerichtet und danach nie wieder aufgesucht. Unter
       // Geld stand sie neben vier Seiten, die man taeglich braucht.
-      { href: "/bank", text: "Bankanbindung" },
+      //
+      // Seit 01.12.2026 sammelt "Einstellungen" Bankanbindung, Weisungen,
+      // die Systemwerte (vorher in der .env), die Selbststaendigkeit des
+      // Posteingangs und die Wuensche an die Weiterentwicklung. Die
+      // Weisungen bleiben dort sichtbar verlinkt -- etwas, das unsichtbar
+      // mitschreibt, braucht einen sichtbaren Ort, und der ist jetzt eine
+      // Zeile unter Einstellungen statt ein eigener Menuepunkt.
+      { href: "/einstellungen", text: "Einstellungen", auch: ["/bank", "/weisungen", "/wuensche"] },
       { href: "/laeufe", text: "Automatik" },
-      // Die Dauerweisungen an die Entwurfserzeugung. Sie stehen unter
-      // System und nicht unter Vermietung: Sie betreffen kein einzelnes
-      // Mietverhaeltnis, sondern wie die Anwendung ueberhaupt
-      // formuliert -- und sie wirken still auf jeden kuenftigen Entwurf.
-      // Etwas, das unsichtbar mitschreibt, braucht einen sichtbaren Ort.
-      { href: "/weisungen", text: "Weisungen" },
     ],
   },
 ];
@@ -149,7 +159,9 @@ const GRUPPEN: Gruppe[] = [
  */
 export const UNTEN: string[] = [
   "/cockpit",
-  "/mietenbuch",
+  // Seit 01.12.2026 statt des Mietenbuchs: Auf dem Telefon wird Post
+  // fotografiert, das breite Mietenbuch liest man am Rechner.
+  "/posteingang",
   "/vorgaenge",
   "/mahnwesen",
   "/belege",

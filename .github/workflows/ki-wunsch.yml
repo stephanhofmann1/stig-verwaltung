@@ -1,0 +1,99 @@
+name: KI-Wunsch umsetzen
+
+# Ein Wunsch aus dem Verwaltungsportal (Seite /wuensche, lib/wuensche.ts)
+# kommt als Issue mit dem Etikett "ki-wunsch" an. Dieser Lauf setzt ihn mit
+# Claude Code um und öffnet einen Pull Request. Mehr nicht:
+#
+#   - Er führt NICHT zusammen und spielt NICHTS ein. Das tut ein Mensch im
+#     Portal, und nur, wenn die übliche Prüfung (einspielen.yml) grün ist.
+#   - Er läuft nur, wenn der Repository-Besitzer das Etikett gesetzt hat.
+#     Das Repository ist öffentlich -- ein fremdes Issue soll keinen Lauf
+#     auf unsere Kosten auslösen, und ein fremder Text ist keine Anweisung.
+#
+# Einmal einzurichten (Repository → Settings → Secrets and variables →
+# Actions):
+#
+#   ANTHROPIC_API_KEY   Schlüssel für Claude Code.
+#   KI_GITHUB_TOKEN     Ein Token mit Schreibrecht auf dieses Repository
+#                       (Contents, Pull requests, Issues). Nötig, weil ein
+#                       Pull Request, den der eingebaute GITHUB_TOKEN
+#                       öffnet, keine weiteren Läufe auslöst -- die Prüfung
+#                       liefe dann nie, und ohne Prüfung lässt sich nichts
+#                       übernehmen.
+
+on:
+  issues:
+    types: [labeled]
+
+concurrency:
+  group: ki-wunsch-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  umsetzen:
+    if: >-
+      github.event.label.name == 'ki-wunsch' &&
+      github.event.sender.login == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+    env:
+      ZWEIG: ki-wunsch/${{ github.event.issue.number }}
+      GH_TOKEN: ${{ secrets.KI_GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.KI_GITHUB_TOKEN }}
+
+      - name: Zweig vorbereiten
+        # Gibt es den Zweig schon (Nachbessern), wird darauf weitergearbeitet.
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --heads origin "$ZWEIG" >/dev/null; then
+            git fetch origin "$ZWEIG"
+            git checkout -B "$ZWEIG" "origin/$ZWEIG"
+          else
+            git checkout -B "$ZWEIG"
+          fi
+          git config user.name "STIG Verwaltung (KI)"
+          git config user.email "verwaltung@stig-immobilien.de"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Abhängigkeiten
+        working-directory: app
+        run: npm ci
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ secrets.KI_GITHUB_TOKEN }}
+          prompt: |
+            Du entwickelst die Hausverwaltung "STIG Verwaltung" in diesem Repository weiter.
+            Umzusetzen ist Issue #${{ github.event.issue.number }} ("${{ github.event.issue.title }}").
+            Lies es mit: gh issue view ${{ github.event.issue.number }} --comments
+            Gibt es Kommentare "Nachbessern", haben sie Vorrang vor dem ursprünglichen Text.
+
+            Arbeitsweise:
+            - Du stehst auf dem Zweig ${{ env.ZWEIG }}. Bleib darauf.
+            - Lies zuerst README.md, app/AGENTS.md und app/doku/gestaltung.md.
+            - Halte dich an den Stil des Codes: deutsche Namen, Kommentare, die das Warum erklären.
+            - Migrationen in db/ nur als neue Datei mit der nächsten Nummer. Nie eine bestehende ändern.
+            - Keine Geheimnisse, keine Mieterdaten ins Repository.
+            - Vor dem Commit: in app/ `npx tsc --noEmit -p .` und `npx tsx --test tests/*.test.ts` müssen sauber sein.
+            - Committe, pushe den Zweig und öffne einen Pull Request gegen main, falls es noch keinen gibt:
+              gh pr create --base main --head ${{ env.ZWEIG }} --title "<kurzer Titel>" --body "<was und warum, einfach erklärt> Closes #${{ github.event.issue.number }}"
+            - Schreib zum Schluss einen kurzen Kommentar ins Issue: was du gemacht hast und was der Mensch prüfen sollte.
+            - Ist der Wunsch unklar oder riskant (Geld, Mahnungen, Löschen von Daten), setze ihn NICHT um, sondern frag im Issue nach.
+          claude_args: |
+            --max-turns 120
+            --allowedTools "Read,Write,Edit,Glob,Grep,Bash(npx tsc:*),Bash(npx tsx:*),Bash(npm ci),Bash(git status:*),Bash(git diff:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git log:*),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(ls:*)"

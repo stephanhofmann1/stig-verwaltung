@@ -27,6 +27,13 @@ export const ARTEN: { wert: string; label: string }[] = [
   { wert: "mietvertrag", label: "Mietvertrag" },
   { wert: "uebergabeprotokoll", label: "Übergabeprotokoll" },
   { wert: "energieausweis", label: "Energieausweis" },
+  { wert: "brief", label: "Brief" },
+  { wert: "bescheid", label: "Bescheid" },
+  { wert: "rechnung", label: "Rechnung" },
+  { wert: "vertrag", label: "Vertrag" },
+  { wert: "versicherung", label: "Versicherung" },
+  { wert: "bank", label: "Bank" },
+  { wert: "protokoll", label: "Protokoll" },
   { wert: "sonstige", label: "Sonstiges" },
 ];
 
@@ -41,6 +48,13 @@ export const ART_KURZ: Record<string, string> = {
   mietvertrag: "MV",
   uebergabeprotokoll: "Prot",
   energieausweis: "EA",
+  brief: "Brief",
+  bescheid: "Besch",
+  rechnung: "Rech",
+  vertrag: "Vertr",
+  versicherung: "Vers",
+  bank: "Bank",
+  protokoll: "Prot",
   sonstige: "Dok",
 };
 

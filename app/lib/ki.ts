@@ -32,9 +32,24 @@ export type Block =
       is_error?: boolean;
     };
 
+/**
+ * Ein Bild oder PDF als Teil einer Frage -- für den Posteingang
+ * (lib/posteingang.ts), der einen gescannten Brief lesen muss, der keine
+ * Textebene hat. Nur in Nachrichten an das Modell, nie in seiner Antwort.
+ */
+export type Medienblock =
+  | {
+      type: "image";
+      source: { type: "base64"; media_type: "image/png" | "image/jpeg"; data: string };
+    }
+  | {
+      type: "document";
+      source: { type: "base64"; media_type: "application/pdf"; data: string };
+    };
+
 export interface ModellNachricht {
   role: "user" | "assistant";
-  content: string | Block[];
+  content: string | Array<Block | Medienblock>;
 }
 
 export interface Werkzeug {

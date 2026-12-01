@@ -241,6 +241,38 @@ export function ZeichenSchliessen() {
   );
 }
 
+function Posteingang() {
+  // Ein Umschlag mit Pfeil hinein: Post, die ankommt.
+  return (
+    <svg {...ZEICHEN}>
+      <rect x="3" y="7.25" width="18" height="13" rx="1.75" />
+      <path d="m3.5 8 8.5 6 8.5-6" />
+      <path d="M12 2.75v5.5M9.75 6 12 8.25 14.25 6" />
+    </svg>
+  );
+}
+
+function Akten() {
+  // Ein Ordner mit Reiter, wie im Finder.
+  return (
+    <svg {...ZEICHEN}>
+      <path d="M3 6.75a1.75 1.75 0 0 1 1.75-1.75h4.1l2 2.25h8.4A1.75 1.75 0 0 1 21 9v9.25A1.75 1.75 0 0 1 19.25 20H4.75A1.75 1.75 0 0 1 3 18.25Z" />
+      <path d="M3 10.5h18" />
+    </svg>
+  );
+}
+
+function Einstellungen() {
+  // Zwei Schieberegler -- Einstellen, nicht Reparieren.
+  return (
+    <svg {...ZEICHEN}>
+      <path d="M4 7.5h9M17 7.5h3M4 16.5h3M11 16.5h9" />
+      <circle cx="15" cy="7.5" r="2" />
+      <circle cx="9" cy="16.5" r="2" />
+    </svg>
+  );
+}
+
 const ZU_WEG: Record<string, () => React.ReactElement> = {
   "/cockpit": Cockpit,
   "/mietenbuch": Mietenbuch,
@@ -255,6 +287,9 @@ const ZU_WEG: Record<string, () => React.ReactElement> = {
   "/bank": Bank,
   "/laeufe": Automatik,
   "/weisungen": Weisungen,
+  "/posteingang": Posteingang,
+  "/akten": Akten,
+  "/einstellungen": Einstellungen,
 };
 
 /** Das Zeichen zu einem Punkt der Navigation -- oder nichts. */

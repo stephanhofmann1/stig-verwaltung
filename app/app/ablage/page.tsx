@@ -2,9 +2,7 @@ import { query } from "@/lib/db";
 import { angemeldeteSitzung } from "@/lib/anmeldung";
 import { redirect } from "next/navigation";
 import { Ablage } from "@/components/Ablage";
-import { MandantAnlegen } from "@/components/MandantAnlegen";
 import { KOSTENARTEN } from "@/lib/kostenarten";
-import { zugaengeFuer } from "@/lib/zugang";
 import { objektSicht } from "@/lib/objektsicht";
 
 export const dynamic = "force-dynamic";
@@ -106,9 +104,6 @@ export default async function AblageSeite() {
   `);
 
   const namen = new Map(KOSTENARTEN.map((k) => [k.schluessel, k.text]));
-  // Gibt es nur einen Zugang, gibt es auch keinen getrennten privaten
-  // Mandanten -- dann steht unten das Angebot, einen anzulegen.
-  const zugaenge = await zugaengeFuer(sitzung);
 
   return (
     <main className="seite">
@@ -121,7 +116,11 @@ export default async function AblageSeite() {
 
       <Ablage />
 
-      <MandantAnlegen anzahlZugaenge={zugaenge.length} />
+      {/*
+        Hier stand bis 01.12.2026 das Angebot, einen privaten Mandanten
+        anzulegen. Stephans Entscheidung an dem Tag: Privates gehört nicht
+        in die Verwaltung. Die Ablage ist die der Hausverwaltung.
+      */}
 
       <div className="titelzeile">
         <h2>In der Ablage</h2>
