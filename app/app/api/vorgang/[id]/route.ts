@@ -99,6 +99,18 @@ export async function PATCH(req: Request, { params }: Ctx) {
     );
   }
 
+  // --- Haus und Einheit zuordnen (01.12.2026) -------------------------
+  //
+  // Eigener Weg wie das Nachziehen: Die Zuordnung ist keine Entscheidung
+  // ueber Status, Kategorie oder Sperre, und pruefeAenderung() kennt sie
+  // nicht. Bis heute gab es in der Akte keinen Weg, einem Vorgang ein Haus
+  // zu geben -- "Keinem Haus zugeordnet" blieb fuer immer so stehen, und
+  // auf der Seite des Hauses fehlte der Vorgang.
+  const zuordnung = (koerper as { zuordnung?: unknown }).zuordnung;
+  if (zuordnung !== undefined) {
+    return ordneZu(id, zuordnung, sitzung.name);
+  }
+
   // --- Nur einen Entwurf nachziehen, ohne etwas zu aendern -----------
   //
   // Der haeufigste Ablauf nach einer Berichtigung ist: Kategorie
@@ -373,6 +385,95 @@ export async function GET(_req: Request, { params }: Ctx) {
     });
   } catch (e) {
     console.error("[vorgang-get]", e);
+    return NextResponse.json({ fehler: (e as Error).message }, { status: 500 });
+  }
+}
+
+const KENNUNG = /^[0-9a-f-]{36}$/i;
+
+/**
+ * Haus und Einheit eines Vorgangs setzen.
+ *
+ * Die Einheit bestimmt das Haus: Wer nur die Einheit waehlt, bekommt ihr
+ * Haus dazu; wer beides waehlt und es passt nicht zusammen, bekommt eine
+ * Absage statt einer stillen Berichtigung. Beides leer heisst: Zuordnung
+ * aufheben. Jede Aenderung steht mit Namen im Protokoll -- vorher und
+ * nachher als Text, weil Kennungen im Streitfall niemand liest.
+ */
+async function ordneZu(id: string, roh: unknown, wer: string) {
+  const w = (roh ?? {}) as { objekt_id?: unknown; einheit_id?: unknown };
+  const objektId = typeof w.objekt_id === "string" && w.objekt_id ? w.objekt_id : null;
+  const einheitId = typeof w.einheit_id === "string" && w.einheit_id ? w.einheit_id : null;
+  if ((objektId && !KENNUNG.test(objektId)) || (einheitId && !KENNUNG.test(einheitId))) {
+    return NextResponse.json({ fehler: "Unplausible Kennung." }, { status: 400 });
+  }
+
+  try {
+    const antwort = await tx(async (c) => {
+      const alt = await c.query<{ objekt: string | null; einheit: string | null }>(
+        `SELECT o.name AS objekt, e.bezeichnung AS einheit
+           FROM vorgang v
+           LEFT JOIN objekt o ON o.id = v.objekt_id
+           LEFT JOIN einheit e ON e.id = v.einheit_id
+          WHERE v.id = $1
+          FOR UPDATE OF v`,
+        [id],
+      );
+      if (alt.rows.length === 0) {
+        return { status: 404, inhalt: { fehler: "Vorgang nicht gefunden." } };
+      }
+
+      let objekt = objektId;
+      let einheitName: string | null = null;
+      if (einheitId) {
+        const e = await c.query<{ objekt_id: string; bezeichnung: string }>(
+          `SELECT objekt_id, bezeichnung FROM einheit WHERE id = $1`,
+          [einheitId],
+        );
+        if (e.rows.length === 0) {
+          return { status: 400, inhalt: { fehler: "Diese Einheit gibt es nicht." } };
+        }
+        if (objekt && objekt !== e.rows[0].objekt_id) {
+          return {
+            status: 400,
+            inhalt: { fehler: "Einheit und Haus passen nicht zusammen." },
+          };
+        }
+        objekt = e.rows[0].objekt_id;
+        einheitName = e.rows[0].bezeichnung;
+      }
+      let objektName: string | null = null;
+      if (objekt) {
+        const o = await c.query<{ name: string }>(`SELECT name FROM objekt WHERE id = $1`, [objekt]);
+        if (o.rows.length === 0) {
+          return { status: 400, inhalt: { fehler: "Dieses Haus gibt es nicht." } };
+        }
+        objektName = o.rows[0].name;
+      }
+
+      await c.query(
+        `UPDATE vorgang SET objekt_id = $2, einheit_id = $3, geaendert_am = now() WHERE id = $1`,
+        [id, objekt, einheitId],
+      );
+      const text = (h: string | null, e: string | null) =>
+        [h, e].filter(Boolean).join(" · ") || "—";
+      await c.query(
+        `INSERT INTO protokoll (vorgang_id, nachricht_id, ereignis, details)
+         VALUES ($1, NULL, 'vorgang_zuordnung_geaendert', $2::jsonb)`,
+        [
+          id,
+          JSON.stringify({
+            vorher: text(alt.rows[0].objekt, alt.rows[0].einheit),
+            nachher: text(objektName, einheitName),
+            wer,
+          }),
+        ],
+      );
+      return { status: 200, inhalt: { ok: true, objekt_id: objekt, einheit_id: einheitId } };
+    });
+    return NextResponse.json(antwort.inhalt, { status: antwort.status });
+  } catch (e) {
+    console.error("[vorgang-zuordnung]", e);
     return NextResponse.json({ fehler: (e as Error).message }, { status: 500 });
   }
 }

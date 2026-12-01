@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { one, query } from "@/lib/db";
-import { tag } from "@/lib/formate";
+import { heuteIso, tag } from "@/lib/formate";
+import { KURZLISTE_GRENZE, vorgaengeZurEinheit } from "@/lib/vorgangsliste";
+import { VorgangKurzliste } from "@/components/VorgangZeile";
 import { angemeldeteSitzung } from "@/lib/anmeldung";
 import {
   dokumenteFuer,
@@ -57,6 +59,8 @@ interface Kopf {
 interface MvZeile {
   id: string;
   mieter: string;
+  kontakt_id: string;
+  mieter_email: string | null;
   beginn: string;
   ende: string | null;
   status: string;
@@ -120,7 +124,10 @@ export default async function Einheitenseite({
   // die Mietentwicklung des Zimmers ab, ohne jede Anpassung zu laden.
   const verlauf = await query<MvZeile>(
     `
-    SELECT mv.id, k.anzeigename AS mieter, mv.beginn::text, mv.ende::text,
+    SELECT mv.id, k.anzeigename AS mieter, k.id AS kontakt_id,
+           (SELECT ke.email FROM kontakt_email ke WHERE ke.kontakt_id = k.id
+             ORDER BY ke.ist_primaer DESC, ke.email LIMIT 1) AS mieter_email,
+           mv.beginn::text, mv.ende::text,
            mv.status, mv.moebliert,
            ku.eingegangen_am::text AS gekuendigt_am,
            ku.durch                AS kuendigung_durch,
@@ -147,7 +154,9 @@ export default async function Einheitenseite({
     [id],
   );
 
-  const heute = new Date().toISOString().slice(0, 10);
+  // Das Datum in Deutschland, nicht in UTC: Kurz nach Mitternacht waere
+  // sonst noch gestern.
+  const heute = heuteIso();
   const laufend = verlauf.find(
     (m) => m.status !== "beendet" && (m.ende === null || m.ende >= heute),
   );
@@ -204,7 +213,10 @@ export default async function Einheitenseite({
         )
       : [];
 
-  const dokumente = await dokumenteFuer({ einheit_id: id });
+  const [dokumente, vorgaenge] = await Promise.all([
+    dokumenteFuer({ einheit_id: id }),
+    vorgaengeZurEinheit(id),
+  ]);
   const grundrisse = dokumente.filter((d) => d.art === "grundriss");
   const fotos = dokumente.filter(
     (d) => d.art !== "grundriss" && istBild(d.mime_typ),
@@ -433,6 +445,34 @@ export default async function Einheitenseite({
           })}
         </div>
       )}
+
+      {/* --- Vorgänge (01.12.2026) ---
+          Was an dieser Einheit und mit ihren Mietern läuft. Bis heute
+          führte von hier kein Weg dorthin. "Neuer Vorgang" bringt Haus,
+          Einheit und den laufenden Mieter mit. */}
+      <VorgangKurzliste
+        zeilen={vorgaenge}
+        heute={heute}
+        grenze={KURZLISTE_GRENZE}
+        ohneHaus
+        leer="Zu dieser Einheit und ihren Mietern gibt es keinen Vorgang."
+        vorlage={
+          darfSchreiben
+            ? {
+                objekt_id: kopf.objekt_id,
+                einheit_id: kopf.id,
+                ...(laufend
+                  ? {
+                      kontakt_id: laufend.kontakt_id,
+                      kontakt_name: laufend.mieter,
+                      kontakt_email: laufend.mieter_email ?? "",
+                    }
+                  : {}),
+                bezug: [laufend?.mieter, kopf.bezeichnung, kopf.objekt].filter(Boolean).join(" · "),
+              }
+            : undefined
+        }
+      />
 
       {/* --- Zimmer dieser WG --- */}
       {kinder.length > 0 && (

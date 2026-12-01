@@ -84,6 +84,8 @@ export interface FristZeile {
   grundlage: string | null;
   betrag: string | null;
   haengt_an: string | null;
+  /** Das Haus, zu dem die Frist gehoert -- das Ziel ihrer Zeile im Cockpit. */
+  objekt_id?: string | null;
 }
 
 export interface FristLage extends FristZeile {
@@ -542,7 +544,8 @@ async function behutsam<T>(
 async function ladeFristen(heute: Date, objekt: string | null): Promise<FristLage[]> {
   const zeilen = await query<FristZeile>(
     `
-    SELECT bezeichnung, faellig_am::text, grundlage, betrag::text, haengt_an
+    SELECT bezeichnung, faellig_am::text, grundlage, betrag::text, haengt_an,
+           objekt_id
       FROM frist
      WHERE erledigt_am IS NULL
        -- Eine Frist ohne Objekt gilt fuer den ganzen Mandanten (etwa eine

@@ -141,3 +141,84 @@ export function istRelayAdresse(email: string | null | undefined): boolean {
   const a = pruefeEmail(email);
   return a !== null && RELAY_MUSTER.test(a);
 }
+
+/**
+ * Die Empfaengerliste eines Entwurfs aus dem, was jemand eingetippt hat.
+ *
+ * Entstanden am 01.12.2026: Ein Vorgang, der ohne Mailadresse angelegt
+ * wurde (Fenster "Neuer Vorgang", Kontakt nur mit Namen), hatte einen
+ * Entwurf ohne Empfaenger -- und in der Akte keinen Weg, einen
+ * nachzutragen. Das Feld dafuer steht jetzt im Kopf der Entwurfskarte.
+ *
+ * Getrennt wird an Komma, Semikolon, Leerzeichen und Zeilenumbruch, wie
+ * Mailprogramme es tun. "Anna Beispiel <anna@example.org>" wird zur
+ * Adresse in den spitzen Klammern -- so steht sie, wenn man sie aus einer
+ * Mail kopiert. Doppelte fallen weg. Eine einzige unbrauchbare Adresse
+ * verwirft die ganze Eingabe: Lieber einmal nachfragen, als still an
+ * zwei von drei Empfaengern senden.
+ */
+export const HOECHSTENS_EMPFAENGER = 10;
+
+export function leseEmpfaenger(
+  roh: unknown,
+): { ok: true; adressen: string[] } | { ok: false; fehler: string } {
+  const teile: string[] = Array.isArray(roh)
+    ? roh.map((x) => String(x ?? ""))
+    : typeof roh === "string"
+      ? [roh]
+      : [];
+  // "Becker, Jonas <j@example.org>": Vor einer spitzen Klammer steht ein
+  // Name, und Namen enthalten Kommas. Dort zaehlt nur, was ein @ hat.
+  // Hinter der letzten Klammer (oder ohne Klammern ueberhaupt) muss jedes
+  // Stueck eine Adresse sein -- sonst fiele ein Tippfehler wie
+  // "anna.example.org" still unter den Tisch.
+  const text = teile.join(",");
+  const stuecke: string[] = [];
+  const klammer = /<([^<>]*)>/g;
+  let ab = 0;
+  for (let m = klammer.exec(text); m; m = klammer.exec(text)) {
+    for (const t of text.slice(ab, m.index).split(/[,;\s]+/)) {
+      if (t.includes("@")) stuecke.push(t);
+    }
+    if (m[1].trim()) stuecke.push(m[1].trim());
+    ab = m.index + m[0].length;
+  }
+  for (const t of text.slice(ab).split(/[,;\s]+/)) {
+    if (t.trim()) stuecke.push(t.trim());
+  }
+
+  if (stuecke.length === 0) {
+    return { ok: false, fehler: "Bitte mindestens eine Mailadresse eintragen." };
+  }
+  const adressen: string[] = [];
+  for (const s of stuecke) {
+    const a = pruefeEmail(s);
+    if (!a) {
+      return { ok: false, fehler: `„${s}“ ist keine gültige Mailadresse.` };
+    }
+    if (!adressen.includes(a)) adressen.push(a);
+  }
+  if (adressen.length > HOECHSTENS_EMPFAENGER) {
+    return {
+      ok: false,
+      fehler: `Höchstens ${HOECHSTENS_EMPFAENGER} Empfänger – für mehr bitte einen Verteiler nutzen.`,
+    };
+  }
+  return { ok: true, adressen };
+}
+
+/**
+ * Der Hinweis, den ein Entwurf ohne Empfaenger beim Anlegen des Vorgangs
+ * bekommt (lib/vorgangsvorschlag.ts). Wird der Empfaenger nachgetragen,
+ * ist er ueberholt -- sonst stuende in der Akte "Keine E-Mail-Adresse
+ * angegeben" direkt unter einer eingetragenen Adresse. Er stammt aus
+ * unserem Code, nicht von der KI; deshalb laesst er sich wortgleich
+ * wiederfinden und entfernen, ohne fremden Text anzufassen.
+ */
+export const HINWEIS_OHNE_EMPFAENGER =
+  "Keine E-Mail-Adresse angegeben — vor dem Senden eintragen oder den Text als Brief verwenden.";
+
+export function ohneEmpfaengerHinweis(notiz: string | null): string | null {
+  if (!notiz || !notiz.includes(HINWEIS_OHNE_EMPFAENGER)) return notiz;
+  return notiz.replace(HINWEIS_OHNE_EMPFAENGER, "").trim() || null;
+}

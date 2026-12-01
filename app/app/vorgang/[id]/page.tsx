@@ -18,6 +18,8 @@ import {
   OhneAntwort,
   SperreWahl,
   StatusWahl,
+  ZuordnungWahl,
+  type ZuordnungAuswahl,
 } from "@/components/VorgangSteuerung";
 
 export const dynamic = "force-dynamic";
@@ -72,6 +74,7 @@ interface Kopf {
   kein_entwurf_code: string | null;
   kein_entwurf_grund: string | null;
   ohne_antwort_grund: string | null;
+  kontakt_id: string | null;
   kontakt_name: string | null;
   kontakt_firma: string | null;
   kontakt_email: string | null;
@@ -119,6 +122,8 @@ const PROTOKOLL_EREIGNISSE = [
   "vorgang_heikel_geaendert",
   "vorgang_ohne_antwort_geschlossen",
   "entwurf_neu_erzeugt",
+  "entwurf_empfaenger_geaendert",
+  "vorgang_zuordnung_geaendert",
 ];
 
 const EREIGNIS_TEXT: Record<string, string> = {
@@ -127,6 +132,8 @@ const EREIGNIS_TEXT: Record<string, string> = {
   vorgang_heikel_geaendert: "Sperre für KI-Entwürfe",
   vorgang_ohne_antwort_geschlossen: "Ohne Antwort geschlossen",
   entwurf_neu_erzeugt: "Entwurf neu erzeugt",
+  entwurf_empfaenger_geaendert: "Empfänger des Entwurfs",
+  vorgang_zuordnung_geaendert: "Haus und Einheit",
 };
 
 const HERKUNFT_TEXT: Record<string, string> = {
@@ -173,7 +180,7 @@ export default async function Vorgangsakte({
             v.frist::text, v.angelegt_am, v.herkunft,
             v.einordnung_quelle, v.einordnung_stichwort, v.einordnung_fundstelle,
             v.kein_entwurf_code, v.kein_entwurf_grund, v.ohne_antwort_grund,
-            k.anzeigename AS kontakt_name, k.firma AS kontakt_firma,
+            k.id AS kontakt_id, k.anzeigename AS kontakt_name, k.firma AS kontakt_firma,
             (SELECT ke.email FROM kontakt_email ke
               WHERE ke.kontakt_id = k.id
               ORDER BY ke.ist_primaer DESC, ke.email
@@ -189,7 +196,7 @@ export default async function Vorgangsakte({
   );
   if (!kopf) notFound();
 
-  const [eintraege, protokoll] = await Promise.all([
+  const [eintraege, protokoll, mietverhaeltnis, auswahl] = await Promise.all([
     query<Eintrag>(
       `SELECT id, richtung, status, kanal, von_email, von_name, an_emails,
               betreff, koerper_text, verfasst_von, agent_notiz,
@@ -207,6 +214,42 @@ export default async function Vorgangsakte({
         LIMIT 50`,
       [id, PROTOKOLL_EREIGNISSE],
     ),
+    // Ist der Kontakt Mieter? Dann fuehrt die Akte zu seinem
+    // Mietverhaeltnis (01.12.2026) -- dort stehen Miete, Zahlungen und
+    // seine anderen Vorgaenge. Das laufende zuerst, sonst das juengste.
+    kopf.kontakt_id
+      ? one<{
+          id: string;
+          einheit: string;
+          einheit_id: string;
+          objekt_id: string;
+          objekt: string;
+          beginn: string;
+          ende: string | null;
+          status: string;
+        }>(
+          `SELECT mv.id, e.bezeichnung AS einheit, e.id AS einheit_id,
+                  o.id AS objekt_id, o.name AS objekt,
+                  mv.beginn::text, mv.ende::text, mv.status
+             FROM mietverhaeltnis mv
+             JOIN einheit e ON e.id = mv.einheit_id
+             JOIN objekt o ON o.id = e.objekt_id
+            WHERE mv.kontakt_id = $1
+            ORDER BY (mv.status <> 'beendet' AND (mv.ende IS NULL OR mv.ende >= current_date)) DESC,
+                     mv.beginn DESC
+            LIMIT 1`,
+          [kopf.kontakt_id],
+        )
+      : Promise.resolve(null),
+    // Haus und Einheit zur Auswahl -- nur wer zuordnen darf, braucht sie.
+    darfSchreiben
+      ? Promise.all([
+          query<{ id: string; name: string }>(`SELECT id, name FROM objekt ORDER BY name`),
+          query<{ id: string; bezeichnung: string; objekt_id: string }>(
+            `SELECT id, bezeichnung, objekt_id FROM einheit ORDER BY bezeichnung`,
+          ),
+        ]).then(([objekte, einheiten]): ZuordnungAuswahl => ({ objekte, einheiten }))
+      : Promise.resolve(null),
   ]);
 
   // Entwuerfe und Verlauf getrennt: Die Teilung steht in
@@ -405,10 +448,42 @@ export default async function Vorgangsakte({
               </div>
             )}
 
+            {mietverhaeltnis && (
+              <div>
+                <dt>Mietverhältnis</dt>
+                <dd>
+                  <Link className="angabe-wert" href={`/mietverhaeltnis/${mietverhaeltnis.id}`}>
+                    {mietverhaeltnis.einheit}
+                  </Link>
+                  <span className="angabe-zusatz">
+                    {mietverhaeltnis.ende && mietverhaeltnis.ende < heute
+                      ? `beendet ${tag(mietverhaeltnis.ende)}`
+                      : `seit ${tag(mietverhaeltnis.beginn)}`}
+                  </span>
+                </dd>
+              </div>
+            )}
+
             <div>
               <dt>Objekt</dt>
               <dd>
-                {kopf.objekt_id ? (
+                {darfSchreiben && auswahl ? (
+                  <ZuordnungWahl
+                    id={kopf.id}
+                    objekt={kopf.objekt_id ? { id: kopf.objekt_id, name: kopf.objekt_name ?? "" } : null}
+                    einheit={kopf.einheit_id ? { id: kopf.einheit_id, name: kopf.einheit_name ?? "" } : null}
+                    auswahl={auswahl}
+                    vorschlag={
+                      !kopf.objekt_id && mietverhaeltnis
+                        ? {
+                            objekt_id: mietverhaeltnis.objekt_id,
+                            einheit_id: mietverhaeltnis.einheit_id,
+                            text: `${mietverhaeltnis.objekt} · ${mietverhaeltnis.einheit}`,
+                          }
+                        : null
+                    }
+                  />
+                ) : kopf.objekt_id ? (
                   <>
                     <Link className="angabe-wert" href={`/objekt/${kopf.objekt_id}`}>
                       {kopf.objekt_name}

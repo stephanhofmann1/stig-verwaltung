@@ -65,7 +65,10 @@ function useAenderung(id: string) {
   }, [meldung]);
 
   async function schicke(
-    wunsch: Wunsch & { entwurf_nachziehen?: boolean },
+    wunsch: Wunsch & {
+      entwurf_nachziehen?: boolean;
+      zuordnung?: { objekt_id: string | null; einheit_id: string | null };
+    },
     erfolg: string | null,
   ): Promise<{ ok: boolean; daten?: Record<string, unknown> }> {
     setBusy(true);
@@ -449,6 +452,140 @@ export function EntwurfNachziehen({ id }: { id: string }) {
         {blockiert ? "Die KI schreibt …" : "Antwort vorschreiben lassen"}
       </button>
       <span className="hinweis">Es entsteht nur ein Entwurf – gesendet wird nichts.</span>
+      <Rueckmeldung m={meldung} />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Haus und Einheit
+// ---------------------------------------------------------------------------
+
+export interface ZuordnungAuswahl {
+  objekte: Array<{ id: string; name: string }>;
+  einheiten: Array<{ id: string; bezeichnung: string; objekt_id: string }>;
+}
+
+/**
+ * Welchem Haus, welcher Einheit ein Vorgang gehoert (01.12.2026).
+ *
+ * Bis heute stand dort fuer viele Vorgaenge "Keinem Haus zugeordnet", und
+ * es gab keinen Weg, das zu aendern. Jetzt: anklicken, waehlen,
+ * uebernehmen. Ist der Kontakt Mieter, steht sein Mietverhaeltnis als
+ * Vorschlag da -- ein Klick, und der Vorgang gehoert zu seinem Zimmer.
+ */
+export function ZuordnungWahl({
+  id,
+  objekt,
+  einheit,
+  auswahl,
+  vorschlag,
+}: {
+  id: string;
+  objekt: { id: string; name: string } | null;
+  einheit: { id: string; name: string } | null;
+  auswahl: ZuordnungAuswahl;
+  /** Aus dem Mietverhaeltnis des Kontakts, wenn der Vorgang noch nichts hat. */
+  vorschlag?: { objekt_id: string; einheit_id: string; text: string } | null;
+}) {
+  const { schicke, blockiert, meldung } = useAenderung(id);
+  const [offen, setOffen] = useState(false);
+  const [o, setO] = useState(objekt?.id ?? "");
+  const [e, setE] = useState(einheit?.id ?? "");
+  const einheiten = auswahl.einheiten.filter((x) => !o || x.objekt_id === o);
+
+  async function uebernehmen(objektId: string, einheitId: string) {
+    const r = await schicke(
+      { zuordnung: { objekt_id: objektId || null, einheit_id: einheitId || null } },
+      "Zugeordnet.",
+    );
+    if (r.ok) setOffen(false);
+  }
+
+  if (!offen) {
+    return (
+      <div className="steuer">
+        {objekt ? (
+          <>
+            <a className="angabe-wert" href={`/objekt/${objekt.id}`}>
+              {objekt.name}
+            </a>
+            {einheit && (
+              <a className="angabe-zusatz" href={`/einheit/${einheit.id}`}>
+                {einheit.name}
+              </a>
+            )}
+          </>
+        ) : (
+          <span className="angabe-leer">Keinem Haus zugeordnet</span>
+        )}
+        {!objekt && vorschlag && (
+          <button
+            type="button"
+            className="vorschlag-knopf"
+            onClick={() => void uebernehmen(vorschlag.objekt_id, vorschlag.einheit_id)}
+            disabled={blockiert}
+            title="Aus dem Mietverhältnis des Kontakts"
+          >
+            {vorschlag.text} übernehmen
+          </button>
+        )}
+        <button
+          type="button"
+          className="textknopf"
+          onClick={() => {
+            setO(objekt?.id ?? "");
+            setE(einheit?.id ?? "");
+            setOffen(true);
+          }}
+          disabled={blockiert}
+        >
+          {objekt ? "Ändern" : "Zuordnen …"}
+        </button>
+        <Rueckmeldung m={meldung} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="steuer steuer-schritt">
+      <label className="aufklappwahl">
+        <span className="unsichtbar">Haus</span>
+        <select
+          value={o}
+          onChange={(ev) => {
+            setO(ev.target.value);
+            setE("");
+          }}
+          disabled={blockiert}
+        >
+          <option value="">Kein Haus</option>
+          {auswahl.objekte.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="aufklappwahl">
+        <span className="unsichtbar">Einheit</span>
+        <select value={e} onChange={(ev) => setE(ev.target.value)} disabled={blockiert || !o}>
+          <option value="">{o ? "Ganzes Haus" : "Erst ein Haus wählen"}</option>
+          {einheiten.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.bezeichnung}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="knopfreihe">
+        <button type="button" onClick={() => void uebernehmen(o, e)} disabled={blockiert}>
+          Übernehmen
+        </button>
+        <button type="button" data-art="still" onClick={() => setOffen(false)} disabled={blockiert}>
+          Abbrechen
+        </button>
+      </div>
       <Rueckmeldung m={meldung} />
     </div>
   );

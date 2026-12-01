@@ -3716,3 +3716,109 @@ details.vorgangsgruppe[open] > summary h2::after { transform: rotate(90deg); }
 }
 .titelzeile + .vorgangsgruppe,
 .titelzeile + .liste-ruhe { margin-top: var(--abstand-3); }
+
+/* --- 18d. Empfaenger am Entwurf (01.12.2026) ----------------------------------
+   "An …" ist anklickbar wie das An-Feld in Mail. Fehlt die Adresse, steht
+   das orange da -- es ist der Grund, warum "Senden" nicht geht. */
+.empfaenger,
+.empfaenger:hover {
+  min-height: 0;
+  padding: 0.0625rem 0.375rem;
+  margin: 0 -0.375rem;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-leise);
+  font-size: var(--t-klein);
+  font-weight: 400;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.empfaenger:hover { background: var(--knopf-still); color: var(--fg); }
+.empfaenger:active { transform: none; }
+.empfaenger::after {
+  content: "";
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-left: 0.375rem;
+  background: currentColor;
+  opacity: 0.55;
+  -webkit-mask: var(--zeichen-pfeil) center / contain no-repeat;
+  mask: var(--zeichen-pfeil) center / contain no-repeat;
+  transform: rotate(90deg);
+}
+.empfaenger[data-leer="ja"],
+.empfaenger[data-leer="ja"]:hover {
+  background: var(--warn-flaeche);
+  color: var(--warn);
+  font-weight: 500;
+  padding: 0.125rem 0.625rem;
+  margin: 0;
+  border-radius: var(--radius-rund);
+}
+.empfaenger-bearbeiten {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.5rem;
+}
+.empfaenger-bearbeiten label { flex: 1 1 16rem; margin: 0; }
+.empfaenger-bearbeiten input { width: 100%; min-height: 2rem; font-size: var(--t-klein); }
+.empfaenger-bearbeiten button { min-height: 2rem; padding: 0.25rem 0.875rem; font-size: var(--t-klein); }
+.empfaenger-bearbeiten .rueckmeldung { flex-basis: 100%; }
+
+/* --- 18e. Querverweise (01.12.2026) -------------------------------------------
+   Fristen mit Haus fuehren zum Haus, Rueckstaende zum Mieter, Vorgaenge
+   stehen bei Einheit, Haus und Mietverhaeltnis. */
+a.zeile-frist { color: inherit; text-decoration: none; transition: background-color 0.12s ease; }
+a.zeile-frist:hover { background: var(--flaeche-ruhig); }
+
+/* Die Vorgaenge auf der Seite von Einheit, Haus und Mietverhaeltnis. */
+.kurzliste { margin: var(--abstand-7) 0 0; }
+.kurzliste > .titelzeile { padding-bottom: var(--abstand-2); }
+.kurzliste > .titelzeile h2 { display: flex; align-items: baseline; gap: 0.5rem; }
+.kurzliste > .titelzeile h2 .zaehler { font-size: var(--t-grund); font-weight: 400; }
+.kurzliste > .hinweis { margin: var(--abstand-2) 0 0; }
+.kurzliste > .verweis { margin-top: var(--abstand-3); }
+
+/* "Neuer Vorgang" als stiller Nebenknopf, wo er nicht die Hauptsache ist. */
+.neuer-vorgang-knopf[data-art="still"] {
+  min-height: 2rem;
+  padding: 0.3125rem 0.875rem;
+  font-size: var(--t-klein);
+}
+
+/* Im Fenster "Neuer Vorgang": fuer wen er angelegt wird. */
+.blatt-bezug {
+  margin: 0 0 var(--abstand-3);
+  font-size: var(--t-grund);
+  font-weight: var(--g-kopf);
+}
+.blatt-bezug .hinweis { font-weight: 400; margin-right: 0.25rem; }
+
+/* Rueckstaende: der Name fuehrt zum Mietverhaeltnis. */
+.mahn-name { color: var(--fg); font-weight: var(--g-kopf); text-decoration: none; }
+.mahn-name:hover { color: var(--akzent); }
+
+/* Eine Pille, die verweist, sieht aus wie eine Pille -- nur beim Ueberfahren unterstrichen. */
+a.marker { text-decoration: none; }
+a.marker:hover { text-decoration: underline; text-underline-offset: 0.15em; }
+
+/* Ein Vorschlag mit einem Klick: "Westanlage 9 · Zimmer 3 übernehmen". */
+.vorschlag-knopf,
+.vorschlag-knopf:hover {
+  align-self: flex-start;
+  min-height: 0;
+  margin: 0.25rem 0 0.125rem;
+  padding: 0.3125rem 0.75rem;
+  border-radius: 10px;
+  background: var(--akzent-flaeche);
+  color: var(--akzent);
+  font-size: var(--t-klein);
+  font-weight: 500;
+  text-align: left;
+}
+.vorschlag-knopf:hover { filter: brightness(0.97); }
+.steuer > .angabe-wert,
+.steuer > .angabe-zusatz { width: fit-content; }

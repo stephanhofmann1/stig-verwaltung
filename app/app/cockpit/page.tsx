@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ZEITRAEUME, ladeCockpit, liesMonate, spitze } from "@/lib/kennzahlen";
 import { objektSicht } from "@/lib/objektsicht";
+import { query } from "@/lib/db";
 import { NeuerVorgangKnopf } from "@/components/NeuerVorgang";
 import { CockpitFristen } from "@/components/CockpitFristen";
 import { CockpitMonat } from "@/components/CockpitMonat";
@@ -85,7 +86,17 @@ export default async function Cockpit({
     weitergeben; und der Zurueck-Knopf tut, was er soll.
   */
   const monate = liesMonate((await searchParams).monate);
-  const d = await ladeCockpit(new Date(), gewaehlt?.id ?? null, monate);
+  const [d, einheitZiele] = await Promise.all([
+    ladeCockpit(new Date(), gewaehlt?.id ?? null, monate),
+    // Fuer den Leerstand: Welche Einheit heisst wie? verfuegbarkeit() gibt
+    // bewusst nur Namen heraus (dieselbe Antwort geht an die Website).
+    // Die Zuordnung zur Kennung passiert hier, auf dem Server der
+    // Verwaltung (01.12.2026 -- vorher fuehrte die Zeile nirgendwo hin).
+    query<{ id: string; einheit: string; objekt: string }>(
+      `SELECT e.id, e.bezeichnung AS einheit, o.name AS objekt
+         FROM einheit e JOIN objekt o ON o.id = e.objekt_id`,
+    ).catch(() => []),
+  ]);
 
   /**
    * Hat eine Abfrage geworfen?
@@ -320,7 +331,7 @@ export default async function Cockpit({
 
       <CockpitZahlungen lage={d.unzugeordnet} umsaetze={umsaetze} />
 
-      <CockpitLeerstand lage={d.leerstand} />
+      <CockpitLeerstand lage={d.leerstand} ziele={einheitZiele} />
 
       {/* ---- Lage -------------------------------------------------------- */}
 

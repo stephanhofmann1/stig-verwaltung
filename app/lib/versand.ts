@@ -325,6 +325,15 @@ export async function sendeEntwurf(
   if (!n) return { ok: false, fehler: "Nachricht nicht gefunden" };
   if (n.status !== "entwurf")
     return { ok: false, fehler: `Status ist "${n.status}", nicht "entwurf"` };
+  // Ohne Empfaenger nichts versuchen (01.12.2026). Bisher ging der Entwurf
+  // bis zum Mailserver und kam mit dessen Fehlermeldung zurueck, auf
+  // Englisch und ohne Hinweis, was zu tun ist.
+  if (!n.an_emails?.some((a) => a.trim())) {
+    return {
+      ok: false,
+      fehler: "Kein Empfänger eingetragen. Oben bei „An“ eine Mailadresse eintragen.",
+    };
+  }
 
   // Die Kopieadresse dieses Mandanten. Die RLS auf `mandant` gibt nur
   // den eigenen Eintrag heraus (db/010), darum braucht die Abfrage kein

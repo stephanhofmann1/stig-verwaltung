@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { LeerstandsLage } from "@/lib/kennzahlen";
 import {
   CockpitKarte,
@@ -30,7 +31,22 @@ import {
  * nichts aus") ist die, nach der man keinen Nachmieter sucht. Wo nichts
  * gelesen wurde, steht jetzt keine Zahl.
  */
-export function CockpitLeerstand({ lage }: { lage: LeerstandsLage }) {
+export function CockpitLeerstand({
+  lage,
+  ziele = [],
+}: {
+  lage: LeerstandsLage;
+  /** Einheiten mit Kennung, um die Zeilen zu verlinken. */
+  ziele?: Array<{ id: string; einheit: string; objekt: string }>;
+}) {
+  // Haus + Einheit -> Kennung. Gibt es einen Namen zweimal im selben Haus,
+  // bleibt die Zeile stumm: Ein Verweis auf das falsche Zimmer waere
+  // schlimmer als keiner.
+  const ziel = new Map<string, string | null>();
+  for (const z of ziele) {
+    const k = `${z.objekt}\u0000${z.einheit}`;
+    ziel.set(k, ziel.has(k) ? null : z.id);
+  }
   const liste = [
     ...lage.frei.map((e) => ({ ...e, art: "frei" as const })),
     ...lage.bald.map((e) => ({ ...e, art: "bald" as const })),
@@ -91,47 +107,51 @@ export function CockpitLeerstand({ lage }: { lage: LeerstandsLage }) {
         </p>
       ) : (
         <div className="register">
-          {liste.map((e) => (
-            // Ziel waere die Einheit, aber verfuegbarkeit() liefert nur
-            // Namen, keine Kennung -- dieselbe Antwort geht an die
-            // Objektwebsite, und dort hat eine Kennung nichts zu suchen.
+          {liste.map((e) => {
             // Ein freies Zimmer verlangt eine Handlung -- die Kante links
             // sagt das (data-urteil, globals.css). Was erst bald frei wird,
             // bleibt unmarkiert, solange ein Termin zugesagt ist.
-            <div
-              className="posten"
-              data-still="ja"
-              key={e.objekt + e.einheit}
-              data-urteil={
-                e.art === "frei"
-                  ? "handlung"
-                  : e.frei_ab === null
-                    ? "warn"
-                    : undefined
-              }
-            >
-              <span className="nummer">{e.art === "frei" ? "frei" : "bald"}</span>
-              <span className="betreff">{e.einheit}</span>
-              <span className="zeit">
-                {e.art === "frei"
-                  ? "ab sofort"
-                  : e.frei_ab
-                    ? `ab ${datum(e.frei_ab)}`
-                    : "Termin offen"}
-              </span>
-              <span className="unterzeile">
-                <span>{e.objekt}</span>
-                {/* Woertlich der Text aus vermarktungshinweis -- er geht auch
-                    in die Anschreiben der Lead-Automation. */}
-                {e.hinweis && <span>{e.hinweis}</span>}
-                {e.art === "bald" && e.frei_ab === null && (
-                  <span className="marker" data-art="warn">
-                    kein Datum zugesagt
-                  </span>
-                )}
-              </span>
-            </div>
-          ))}
+            const urteil =
+              e.art === "frei" ? "handlung" : e.frei_ab === null ? "warn" : undefined;
+            const inhalt = (
+              <>
+                <span className="nummer">{e.art === "frei" ? "frei" : "bald"}</span>
+                <span className="betreff">{e.einheit}</span>
+                <span className="zeit">
+                  {e.art === "frei"
+                    ? "ab sofort"
+                    : e.frei_ab
+                      ? `ab ${datum(e.frei_ab)}`
+                      : "Termin offen"}
+                </span>
+                <span className="unterzeile">
+                  <span>{e.objekt}</span>
+                  {/* Woertlich der Text aus vermarktungshinweis -- er geht auch
+                      in die Anschreiben der Lead-Automation. */}
+                  {e.hinweis && <span>{e.hinweis}</span>}
+                  {e.art === "bald" && e.frei_ab === null && (
+                    <span className="marker" data-art="warn">
+                      kein Datum zugesagt
+                    </span>
+                  )}
+                </span>
+              </>
+            );
+            // Seit 01.12.2026 fuehrt die Zeile zur Einheit -- dort stehen
+            // Mietverhaeltnis, Kuendigung, Vorgaenge und die Vermarktung.
+            // verfuegbarkeit() liefert nur Namen (dieselbe Antwort geht an
+            // die Website); die Kennung kommt aus `ziele`.
+            const id = ziel.get(`${e.objekt}\u0000${e.einheit}`);
+            return id ? (
+              <Link href={`/einheit/${id}`} className="posten" key={e.objekt + e.einheit} data-urteil={urteil}>
+                {inhalt}
+              </Link>
+            ) : (
+              <div className="posten" data-still="ja" key={e.objekt + e.einheit} data-urteil={urteil}>
+                {inhalt}
+              </div>
+            );
+          })}
         </div>
       )}
     </CockpitKarte>

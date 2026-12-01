@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -133,7 +134,12 @@ export function MahnZeile(p: Props) {
           Grundlinie, graue Nebenangaben -- und strong darin bleibt
           vollfarbig. Vorher stand das vierfach inline. */}
       <div className="entwurf-kopf">
-        <strong>{z.kontakt_name}</strong>
+        {/* Der Name fuehrt zum Mietverhaeltnis: Miete, Zahlungen,
+            Vorgaenge -- alles, was man vor einer Mahnung nachsehen will
+            (01.12.2026, vorher ohne Weg dorthin). */}
+        <Link className="mahn-name" href={`/mietverhaeltnis/${z.mietverhaeltnis_id}`}>
+          {z.kontakt_name}
+        </Link>
         <span className="hinweis">{z.einheit}</span>
         <span className="betrag">{z.offen > 0 ? euro(z.offen) : "—"}</span>
         <span className="hinweis">

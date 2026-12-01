@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { FristLage } from "@/lib/kennzahlen";
 import {
   CockpitKarte,
@@ -102,44 +103,78 @@ export function CockpitFristen({ fristen }: { fristen: FristLage[] }) {
           die noch bleiben.
         </div>
       ) : (
-        <div className="register">
-          {fristen.map((f) => (
-            // Stumme Zeile, kein Link: Das Ziel waere das Objekt
-            // (frist.objekt_id gibt es), aber ladeFristen in
-            // lib/kennzahlen.ts liest die Spalte nicht mit. Bis sie
-            // mitgelesen wird, ist die Zeile stumm statt scheinbar klickbar.
-            //
-            // Genau vier Kinder, in dieser Reihenfolge: .zeile-frist ist ein
-            // Raster aus vier Spalten (globals.css), und auf dem Telefon
-            // rutscht das Datum unter den Titel. Ein fuenftes Kind -- etwa
-            // ein Schild mit dem Wort "kritisch" -- wuerde das Raster
-            // sprengen; das Wort steht deshalb im aria-label der Restzeit
-            // und die Dringlichkeit zusaetzlich in data-urteil.
-            <div
-              className="zeile-frist"
-              key={f.bezeichnung + f.faellig_am}
-              data-urteil={SCHILD[f.dringlichkeit]}
-            >
-              {/* Resttage als Zahl, weil man eine Spalte Zahlen ueberfliegen
-                  kann. Vorgelesen waere "minus drei" nicht zu verstehen --
-                  deshalb der ganze Satz im Label. */}
-              <span
-                className="rest"
-                aria-label={`${resttext(f.resttage)} — ${WORTE[f.dringlichkeit]}`}
-                title={`${resttext(f.resttage)} — ${WORTE[f.dringlichkeit]}`}
-              >
-                {f.resttage < 0 ? `−${-f.resttage}` : f.resttage}
-              </span>
-              <span className="titel">{f.bezeichnung}</span>
-              {/* Kein hinterlegter Betrag heisst nicht null Euro. */}
-              <span className="betrag">
-                {f.betrag ? euroGenau(Number(f.betrag)) : "—"}
-              </span>
-              <span className="datum">{datum(f.faellig_am)}</span>
-            </div>
-          ))}
-        </div>
+        <FristRegister fristen={fristen} />
       )}
     </CockpitKarte>
+  );
+}
+
+/**
+ * Die Fristen als Zeilen -- im Cockpit und auf der Seite des Hauses.
+ *
+ * SEIT 01.12.2026 MIT ZIEL
+ *
+ * Bis heute war die Zeile stumm, mit dem Vermerk: "Das Ziel waere das
+ * Objekt (frist.objekt_id gibt es), aber ladeFristen liest die Spalte
+ * nicht mit." Jetzt liest sie mit, und eine Frist mit Haus fuehrt zu
+ * dessen Seite -- dort steht sie bei den offenen Vorgaengen des Hauses.
+ * Eine Frist ohne Haus (eine Steuererklaerung) bleibt stumm statt
+ * scheinbar klickbar. `ohneZiel` schaltet die Verweise ab, etwa auf der
+ * Seite des Hauses selbst.
+ *
+ * Genau vier Kinder, in dieser Reihenfolge: .zeile-frist ist ein Raster
+ * aus vier Spalten (globals.css), und auf dem Telefon rutscht das Datum
+ * unter den Titel. Ein fuenftes Kind -- etwa ein Schild mit dem Wort
+ * "kritisch" -- wuerde das Raster sprengen; das Wort steht deshalb im
+ * aria-label der Restzeit und die Dringlichkeit zusaetzlich in
+ * data-urteil.
+ */
+export function FristRegister({
+  fristen,
+  ohneZiel,
+}: {
+  fristen: FristLage[];
+  ohneZiel?: boolean;
+}) {
+  return (
+    <div className="register">
+      {fristen.map((f) => {
+        const inhalt = (
+          <>
+            {/* Resttage als Zahl, weil man eine Spalte Zahlen ueberfliegen
+                kann. Vorgelesen waere "minus drei" nicht zu verstehen --
+                deshalb der ganze Satz im Label. */}
+            <span
+              className="rest"
+              aria-label={`${resttext(f.resttage)} — ${WORTE[f.dringlichkeit]}`}
+              title={`${resttext(f.resttage)} — ${WORTE[f.dringlichkeit]}`}
+            >
+              {f.resttage < 0 ? `−${-f.resttage}` : f.resttage}
+            </span>
+            <span className="titel">{f.bezeichnung}</span>
+            {/* Kein hinterlegter Betrag heisst nicht null Euro. */}
+            <span className="betrag">
+              {f.betrag ? euroGenau(Number(f.betrag)) : "—"}
+            </span>
+            <span className="datum">{datum(f.faellig_am)}</span>
+          </>
+        );
+        const schluessel = f.bezeichnung + f.faellig_am;
+        return f.objekt_id && !ohneZiel ? (
+          <Link
+            href={`/objekt/${f.objekt_id}`}
+            className="zeile-frist"
+            key={schluessel}
+            data-urteil={SCHILD[f.dringlichkeit]}
+          >
+            {inhalt}
+          </Link>
+        ) : (
+          <div className="zeile-frist" key={schluessel} data-urteil={SCHILD[f.dringlichkeit]}>
+            {inhalt}
+          </div>
+        );
+      })}
+    </div>
   );
 }

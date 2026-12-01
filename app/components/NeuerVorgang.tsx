@@ -28,6 +28,36 @@ import { ZeichenFunkeln, ZeichenMikro, ZeichenSchliessen } from "./Zeichen";
  * haengt einmal im layout.
  */
 
+/**
+ * Was ein Knopf "Neuer Vorgang" auf der Seite eines Mieters, einer
+ * Einheit oder eines Hauses schon weiss (01.12.2026). Das Fenster beginnt
+ * trotzdem beim Beschreiben -- nur muss niemand Haus, Einheit und Mieter
+ * noch einmal heraussuchen, und die KI ueberschreibt sie nicht mit leeren
+ * Feldern.
+ */
+export type VorgangVorlage = Partial<
+  Pick<Vorschlag, "objekt_id" | "einheit_id" | "kontakt_id" | "kontakt_name" | "kontakt_email" | "kategorie">
+> & {
+  /** Fuer die Zeile im Fenster: "Für Farah Aziz · Wohnung 1". */
+  bezug?: string;
+};
+
+/** Die Vorlage ueber einen Vorschlag legen: Was die KI leer laesst, fuellt sie. */
+function mitVorlage(vorschlag: Vorschlag, vorlage: VorgangVorlage | null): Vorschlag {
+  if (!vorlage) return vorschlag;
+  const aus = { ...vorschlag };
+  if (!aus.objekt_id && vorlage.objekt_id) aus.objekt_id = vorlage.objekt_id;
+  if (!aus.einheit_id && vorlage.einheit_id) aus.einheit_id = vorlage.einheit_id;
+  if (!aus.kontakt_id && !aus.kontakt_name.trim() && vorlage.kontakt_name) {
+    aus.kontakt_id = vorlage.kontakt_id ?? null;
+    aus.kontakt_name = vorlage.kontakt_name;
+  }
+  if (!aus.kontakt_email.trim() && vorlage.kontakt_email && aus.kontakt_name === vorlage.kontakt_name) {
+    aus.kontakt_email = vorlage.kontakt_email;
+  }
+  return aus;
+}
+
 interface Auswahl {
   objekte: Array<{ id: string; name: string }>;
   einheiten: Array<{ id: string; bezeichnung: string; objekt_id: string; objekt: string }>;
@@ -55,6 +85,7 @@ export function NeuerVorgang() {
   const [schritt, setSchritt] = useState<"beschreiben" | "pruefen">("beschreiben");
   const [beschreibung, setBeschreibung] = useState("");
   const [f, setF] = useState<Vorschlag>(LEER);
+  const [vorlage, setVorlage] = useState<VorgangVorlage | null>(null);
   const [mitKi, setMitKi] = useState(false);
   const [modell, setModell] = useState<string | null>(null);
   const [auswahl, setAuswahl] = useState<Auswahl | null>(null);
@@ -80,10 +111,21 @@ export function NeuerVorgang() {
 
   useEffect(() => {
     function auf(e: Event) {
-      const vorschlag = (e as CustomEvent<Vorschlag | null>).detail;
+      const detail = (e as CustomEvent<Vorschlag | { vorlage: VorgangVorlage } | null>).detail;
       setFehler(null);
       setLaeuft("nein");
-      if (vorschlag) {
+      const mitBezug = detail && "vorlage" in detail ? detail.vorlage : null;
+      const vorschlag = detail && !("vorlage" in detail) ? detail : null;
+      setVorlage(mitBezug);
+      if (mitBezug) {
+        // Vom Mieter, von der Einheit, vom Haus: beschreiben wie immer,
+        // aber Haus, Einheit und Kontakt stehen schon da.
+        setF(mitVorlage({ ...LEER, kategorie: mitBezug.kategorie ?? LEER.kategorie }, mitBezug));
+        setMitKi(false);
+        setModell(null);
+        setBeschreibung("");
+        setSchritt("beschreiben");
+      } else if (vorschlag) {
         setF({ ...LEER, ...vorschlag });
         setMitKi(true);
         setSchritt("pruefen");
@@ -118,7 +160,7 @@ export function NeuerVorgang() {
       });
       const d = await r.json();
       if (d.ok) {
-        setF({ ...LEER, ...d.entwurf });
+        setF(mitVorlage({ ...LEER, ...d.entwurf }, vorlage));
         setMitKi(true);
         setModell(d.modell ?? null);
         setSchritt("pruefen");
@@ -187,6 +229,11 @@ export function NeuerVorgang() {
       {schritt === "beschreiben" ? (
         <>
           <div className="blatt-inhalt">
+            {vorlage?.bezug && (
+              <p className="blatt-bezug">
+                <span className="hinweis">Für</span> {vorlage.bezug}
+              </p>
+            )}
             <label htmlFor="nv-beschreibung" className="feld">
               Worum geht es?
               <textarea
@@ -235,7 +282,18 @@ export function NeuerVorgang() {
               type="button"
               data-art="still"
               onClick={() => {
-                setF({ ...LEER, betreff: beschreibung.split("\n")[0].slice(0, 80) });
+                // Mit Vorlage (vom Mieter, der Einheit, dem Haus) bleibt
+                // stehen, was die Seite schon wusste.
+                setF(
+                  mitVorlage(
+                    {
+                      ...LEER,
+                      kategorie: vorlage?.kategorie ?? LEER.kategorie,
+                      betreff: beschreibung.split("\n")[0].slice(0, 80),
+                    },
+                    vorlage,
+                  ),
+                );
                 setMitKi(false);
                 setSchritt("pruefen");
               }}
@@ -439,13 +497,30 @@ export function NeuerVorgang() {
   );
 }
 
-/** Der Knopf "Neuer Vorgang" -- auf der Vorgangsseite und wo er sonst gebraucht wird. */
-export function NeuerVorgangKnopf({ text = "Neuer Vorgang" }: { text?: string }) {
+/**
+ * Der Knopf "Neuer Vorgang" -- auf der Vorgangsseite und wo er sonst
+ * gebraucht wird. Mit `vorlage` bringt er mit, was die Seite schon weiss
+ * (Mieter, Einheit, Haus); `still` macht ihn zum grauen Nebenknopf.
+ */
+export function NeuerVorgangKnopf({
+  text = "Neuer Vorgang",
+  vorlage,
+  still,
+}: {
+  text?: string;
+  vorlage?: VorgangVorlage;
+  still?: boolean;
+}) {
   return (
     <button
       type="button"
       className="neuer-vorgang-knopf"
-      onClick={() => window.dispatchEvent(new CustomEvent("neuer-vorgang", { detail: null }))}
+      data-art={still ? "still" : undefined}
+      onClick={() =>
+        window.dispatchEvent(
+          new CustomEvent("neuer-vorgang", { detail: vorlage ? { vorlage } : null }),
+        )
+      }
     >
       {text}
     </button>
