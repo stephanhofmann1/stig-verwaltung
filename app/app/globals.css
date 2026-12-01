@@ -3716,3 +3716,54 @@ details.vorgangsgruppe[open] > summary h2::after { transform: rotate(90deg); }
 }
 .titelzeile + .vorgangsgruppe,
 .titelzeile + .liste-ruhe { margin-top: var(--abstand-3); }
+
+/* --- 18d. Empfaenger am Entwurf (01.12.2026) ----------------------------------
+   "An …" ist anklickbar wie das An-Feld in Mail. Fehlt die Adresse, steht
+   das orange da -- es ist der Grund, warum "Senden" nicht geht. */
+.empfaenger,
+.empfaenger:hover {
+  min-height: 0;
+  padding: 0.0625rem 0.375rem;
+  margin: 0 -0.375rem;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-leise);
+  font-size: var(--t-klein);
+  font-weight: 400;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.empfaenger:hover { background: var(--knopf-still); color: var(--fg); }
+.empfaenger:active { transform: none; }
+.empfaenger::after {
+  content: "";
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-left: 0.375rem;
+  background: currentColor;
+  opacity: 0.55;
+  -webkit-mask: var(--zeichen-pfeil) center / contain no-repeat;
+  mask: var(--zeichen-pfeil) center / contain no-repeat;
+  transform: rotate(90deg);
+}
+.empfaenger[data-leer="ja"],
+.empfaenger[data-leer="ja"]:hover {
+  background: var(--warn-flaeche);
+  color: var(--warn);
+  font-weight: 500;
+  padding: 0.125rem 0.625rem;
+  margin: 0;
+  border-radius: var(--radius-rund);
+}
+.empfaenger-bearbeiten {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.5rem;
+}
+.empfaenger-bearbeiten label { flex: 1 1 16rem; margin: 0; }
+.empfaenger-bearbeiten input { width: 100%; min-height: 2rem; font-size: var(--t-klein); }
+.empfaenger-bearbeiten button { min-height: 2rem; padding: 0.25rem 0.875rem; font-size: var(--t-klein); }
+.empfaenger-bearbeiten .rueckmeldung { flex-basis: 100%; }

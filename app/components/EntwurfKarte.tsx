@@ -8,6 +8,7 @@ import {
   type FassungAnzeige,
 } from "@/components/EntwurfAnweisung";
 import { Anhaenge } from "@/components/Anhaenge";
+import { EmpfaengerFeld } from "@/components/EmpfaengerFeld";
 
 /**
  * Ein Entwurf in der Freigabe und in der Vorgangsakte.
@@ -76,6 +77,10 @@ export function EntwurfKarte(p: Props) {
   const [busy, setBusy] = useState(false);
   const [steuerung, setSteuerung] = useState<Steuerung | null>(null);
   const feld = useRef<HTMLTextAreaElement>(null);
+  // Die Empfaenger koennen in der Karte nachgetragen werden
+  // (EmpfaengerFeld). Ohne Empfaenger kann nichts hinausgehen.
+  const [empfaenger, setEmpfaenger] = useState<string[]>(p.empfaenger);
+  const ohneEmpfaenger = empfaenger.length === 0;
 
   const geaendert = text !== gespeichert;
 
@@ -193,7 +198,12 @@ export function EntwurfKarte(p: Props) {
             {p.vorgang.betreff}
           </a>
         )}
-        <span>An {p.empfaenger.join(", ")}</span>
+        <EmpfaengerFeld
+          id={p.id}
+          empfaenger={empfaenger}
+          geaendert={setEmpfaenger}
+          blockiert={busy || laeuft}
+        />
         <span>{p.betreff}</span>
         {/* Die Quelle gehoert in den Kopf und nicht nur ins Aufklappbare:
             "vorgeschrieben" sagte bisher nicht, ob ein Textbaustein oder
@@ -290,13 +300,22 @@ export function EntwurfKarte(p: Props) {
       <Anhaenge nachrichtId={p.id} aenderbar blockiert={busy || laeuft} />
 
       <div className="knopfreihe">
-        <button onClick={senden} disabled={busy || laeuft}>
+        <button
+          onClick={senden}
+          disabled={busy || laeuft || ohneEmpfaenger}
+          title={ohneEmpfaenger ? "Erst oben einen Empfänger eintragen" : undefined}
+        >
           {busy ? "Sendet…" : "Senden"}
         </button>
         <button data-art="still" onClick={verwerfen} disabled={busy || laeuft}>
           Verwerfen
         </button>
-        {geaendert && !meldung && (
+        {ohneEmpfaenger && !meldung && (
+          <span className="rueckmeldung" data-art="warn">
+            Ohne Empfänger geht nichts hinaus – oben eintragen.
+          </span>
+        )}
+        {geaendert && !meldung && !ohneEmpfaenger && (
           <span className="rueckmeldung">Geändert — wird beim Senden übernommen.</span>
         )}
         {meldung && (

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { query } from "@/lib/db";
+import { query, tx } from "@/lib/db";
+import { leseEmpfaenger } from "@/lib/kontaktdaten";
 import { angemeldeteSitzung } from "@/lib/anmeldung";
 import { sendeEntwurf, verwirfEntwurf } from "@/lib/versand";
 import {
@@ -16,7 +17,8 @@ import {
  * Eigenschaft dieser Datei:
  *
  *   GET    Herkunft, Fassungen, wirksame Weisungen. Liest nur.
- *   PATCH  Der Mensch schreibt den Text selbst um. Legt eine Fassung an.
+ *   PATCH  Der Mensch schreibt den Text selbst um (legt eine Fassung an)
+ *          oder traegt die Empfaenger ein (seit 01.12.2026).
  *   PUT    Neu erzeugen lassen — mit Anweisung oder zurück auf eine
  *          frühere Fassung. Erzeugt IMMER nur einen Entwurf.
  *   POST   Freigeben und senden. Die einzige Methode in dieser
@@ -35,10 +37,28 @@ type Ctx = { params: Promise<{ id: string }> };
 
 const KENNUNG = /^[0-9a-f-]{36}$/i;
 
-/** Entwurfstext ändern, bevor er freigegeben wird. */
+/** Entwurfstext oder Empfänger ändern, bevor er freigegeben wird. */
 export async function PATCH(req: Request, { params }: Ctx) {
   const { id } = await params;
-  const body = (await req.json()) as { koerper?: string; betreff?: string };
+  if (!KENNUNG.test(id)) {
+    return NextResponse.json({ fehler: "Unplausible Kennung." }, { status: 400 });
+  }
+  const body = ((await req.json().catch(() => null)) ?? {}) as {
+    koerper?: string;
+    betreff?: string;
+    an_emails?: unknown;
+  };
+
+  // Die Empfaenger sind kein Text: Wer sie nachtraegt, hat den Entwurf
+  // nicht verfasst. Darum ein eigener Weg, ohne verfasst_von und ohne
+  // Fassung -- und mit eigener Zeile im Protokoll.
+  if (body.an_emails !== undefined) {
+    const r = await setzeEmpfaenger(id, body.an_emails);
+    if (!r.ok) return NextResponse.json({ fehler: r.fehler }, { status: r.status });
+    if (typeof body.koerper !== "string" && typeof body.betreff !== "string") {
+      return NextResponse.json({ ok: true, an_emails: r.adressen });
+    }
+  }
 
   const felder: string[] = [];
   const werte: unknown[] = [id];
@@ -243,4 +263,79 @@ export async function DELETE(_req: Request, { params }: Ctx) {
   const { id } = await params;
   await verwirfEntwurf(id);
   return NextResponse.json({ ok: true });
+}
+
+/**
+ * Die Empfänger eines Entwurfs setzen (01.12.2026).
+ *
+ * Anlass: Ein Vorgang aus dem Fenster "Neuer Vorgang" ohne Mailadresse
+ * hatte einen Entwurf ohne Empfänger, und die Akte bot keinen Weg, einen
+ * nachzutragen -- der Entwurf war nur noch als Brief zu gebrauchen.
+ *
+ * In einer Buchung:
+ *   - die Adressen am Entwurf (nur solange er Entwurf ist),
+ *   - eine Zeile im Protokoll, vorher und nachher, mit Namen,
+ *   - und, wenn der Kontakt des Vorgangs noch gar keine Adresse hat, die
+ *     erste als seine Adresse. Sonst fehlt sie beim nächsten Entwurf
+ *     wieder. Hat er schon eine, bleibt sein Bestand unangetastet: Eine
+ *     Adresse an einem einzelnen Entwurf ist keine Aussage über den
+ *     Kontakt.
+ */
+async function setzeEmpfaenger(
+  nachrichtId: string,
+  roh: unknown,
+): Promise<{ ok: true; adressen: string[] } | { ok: false; fehler: string; status: number }> {
+  const sitzung = await angemeldeteSitzung();
+  if (!sitzung) return { ok: false, fehler: "nicht angemeldet", status: 401 };
+  if (sitzung.rolle !== "verwalter") {
+    return {
+      ok: false,
+      fehler: "Dieser Zugang darf Entwürfe ansehen, aber keine Empfänger eintragen.",
+      status: 403,
+    };
+  }
+  const gelesen = leseEmpfaenger(roh);
+  if (!gelesen.ok) return { ok: false, fehler: gelesen.fehler, status: 400 };
+
+  return tx(async (c) => {
+    const alt = await c.query<{ an_emails: string[]; vorgang_id: string; kontakt_id: string | null }>(
+      `SELECT n.an_emails, n.vorgang_id, v.kontakt_id
+         FROM nachricht n
+         JOIN vorgang v ON v.id = n.vorgang_id
+        WHERE n.id = $1 AND n.status = 'entwurf' AND n.richtung = 'aus'
+        FOR UPDATE OF n`,
+      [nachrichtId],
+    );
+    const zeile = alt.rows[0];
+    if (!zeile) {
+      return { ok: false as const, fehler: "Entwurf nicht gefunden oder schon versendet", status: 404 };
+    }
+    await c.query(`UPDATE nachricht SET an_emails = $2 WHERE id = $1`, [
+      nachrichtId,
+      gelesen.adressen,
+    ]);
+    await c.query(
+      `INSERT INTO protokoll (vorgang_id, nachricht_id, ereignis, details)
+       VALUES ($1, $2, 'entwurf_empfaenger_geaendert', $3)`,
+      [
+        zeile.vorgang_id,
+        nachrichtId,
+        JSON.stringify({
+          vorher: (zeile.an_emails ?? []).join(", ") || "—",
+          nachher: gelesen.adressen.join(", "),
+          wer: sitzung.name,
+        }),
+      ],
+    );
+    if (zeile.kontakt_id) {
+      await c.query(
+        `INSERT INTO kontakt_email (kontakt_id, email, ist_primaer)
+         SELECT $1, $2, true
+          WHERE NOT EXISTS (SELECT 1 FROM kontakt_email WHERE kontakt_id = $1)
+         ON CONFLICT DO NOTHING`,
+        [zeile.kontakt_id, gelesen.adressen[0]],
+      );
+    }
+    return { ok: true as const, adressen: gelesen.adressen };
+  });
 }

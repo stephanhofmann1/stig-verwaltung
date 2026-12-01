@@ -119,6 +119,7 @@ const PROTOKOLL_EREIGNISSE = [
   "vorgang_heikel_geaendert",
   "vorgang_ohne_antwort_geschlossen",
   "entwurf_neu_erzeugt",
+  "entwurf_empfaenger_geaendert",
 ];
 
 const EREIGNIS_TEXT: Record<string, string> = {
@@ -127,6 +128,7 @@ const EREIGNIS_TEXT: Record<string, string> = {
   vorgang_heikel_geaendert: "Sperre für KI-Entwürfe",
   vorgang_ohne_antwort_geschlossen: "Ohne Antwort geschlossen",
   entwurf_neu_erzeugt: "Entwurf neu erzeugt",
+  entwurf_empfaenger_geaendert: "Empfänger des Entwurfs",
 };
 
 const HERKUNFT_TEXT: Record<string, string> = {
