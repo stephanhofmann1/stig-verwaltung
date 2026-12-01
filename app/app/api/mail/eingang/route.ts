@@ -9,6 +9,7 @@ import {
   type BelegErgebnis,
 } from "@/lib/belege";
 import { endungFuerAblage, speichereAnhang } from "@/lib/anhaenge";
+import { istPostAdresse, legeBriefAn, postAbsenderErlaubt, werteAus } from "@/lib/posteingang";
 import { erkenneTyp, sichererDateiname } from "@/lib/dokumente";
 
 export const dynamic = "force-dynamic";
@@ -137,6 +138,39 @@ export async function POST(req: Request) {
         { fehler: "Empfaengeradresse keinem Mandanten zugeordnet" },
         { status: 422 },
       );
+    }
+  }
+
+  // An post@ weitergeleitet: Das ist kein Vorgang, sondern ein Umschlag.
+  // Die Anhänge sind Briefe für den Posteingang (lib/posteingang.ts).
+  // Nur von erlaubten Absendern -- sonst könnte jeder Schreiben in die
+  // Akten legen, die danach wie echte Post aussehen.
+  if (istPostAdresse(mail.an_emails)) {
+    if (!postAbsenderErlaubt(mail.von_email)) {
+      console.warn(`[eingang] post@ von nicht erlaubtem Absender ${mail.von_email} -- verworfen.`);
+      return NextResponse.json({ fehler: "Absender für post@ nicht freigegeben" }, { status: 403 });
+    }
+    try {
+      const briefe = await mitMandant(mandant, async () => {
+        const aus: Array<{ datei: string; ok: boolean; fehler?: string }> = [];
+        for (const a of anhaenge) {
+          const inhalt = new Uint8Array(Buffer.from(a.inhalt_base64, "base64"));
+          // Signaturbilder und Logos sind keine Post.
+          if (inhalt.length < 20 * 1024 && /^image\//.test(a.mime_typ ?? "")) continue;
+          const r = await legeBriefAn({ dateien: [{ name: a.dateiname, inhalt }], kanal: "mail", von: mail.von_email });
+          if (!r.ok) {
+            aus.push({ datei: a.dateiname, ok: false, fehler: r.fehler });
+            continue;
+          }
+          if (!r.doppelt) await werteAus(r.id, { wer: mail.von_email });
+          aus.push({ datei: a.dateiname, ok: true });
+        }
+        return aus;
+      });
+      return NextResponse.json({ posteingang: briefe }, { status: 200 });
+    } catch (e) {
+      console.error("[eingang] post@:", e);
+      return NextResponse.json({ fehler: (e as Error).message }, { status: 500 });
     }
   }
 

@@ -52,6 +52,23 @@ aufgesetzt, muss er dort angepasst werden — sonst bricht das Einspielen ab,
 und das ist die gewollte Richtung: Lieber ein fehlgeschlagener Lauf als
 Zugangsdaten an jemanden, der sich dazwischensetzt.
 
+## Seit 01.12.2026 in der Oberfläche statt in der .env
+
+Unter **Einstellungen → Systemwerte** (nur der Betreiber-Mandant, db/040):
+Postfach, Versand, Absender, Lagebericht, KI-Schlüssel und -Modell, die
+Freigaben für post@ und der GitHub-Zugang für Wünsche. Ein Wert dort hat
+Vorrang vor der .env und gilt sofort (lib/einstellungen.ts). Geheime Werte
+liegen verschlüsselt mit `FINTS_SCHLUESSEL`; ohne ihn lassen sich nur die
+gewöhnlichen Werte setzen.
+
+Einmal einzurichten, damit alles läuft:
+
+* **post@**: Cloudflare Email Routing muss post@<domain> an den Worker
+  leiten (wie verwaltung@). Erlaubte Absender unter Einstellungen.
+* **Wünsche**: Repository-Geheimnisse `ANTHROPIC_API_KEY` und
+  `KI_GITHUB_TOKEN` (.github/workflows/ki-wunsch.yml), dazu den Token unter
+  Einstellungen → Weiterentwicklung.
+
 ## Von Hand, und zwar mit Absicht
 
 Diese Dinge laufen nicht über die Automatik, weil Geheimnisse nicht durch

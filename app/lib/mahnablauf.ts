@@ -650,8 +650,11 @@ export async function nimmFreigabeZurueck(opts: {
 // Datenbank: Entscheidungen schreiben
 // ---------------------------------------------------------------------------
 
-const ABSENDER = process.env.ABSENDER_EMAIL ?? "verwaltung@stig-immobilien.de";
-const ABSENDER_NAME = process.env.ABSENDER_NAME ?? "STIG Immobilien";
+// Gelesen bei jedem Aufruf, nicht beim Laden der Datei: Die Werte lassen
+// sich seit 01.12.2026 in der Verwaltung ändern (lib/einstellungen.ts) und
+// gelten dann sofort, ohne Neustart.
+const ABSENDER = () => process.env.ABSENDER_EMAIL || "verwaltung@stig-immobilien.de";
+const ABSENDER_NAME = () => process.env.ABSENDER_NAME || "STIG Immobilien";
 
 interface Vertrag {
   id: string;
@@ -841,8 +844,8 @@ export async function entwerfeMahnung(opts: {
      RETURNING id`,
     [
       vg.id,
-      ABSENDER,
-      ABSENDER_NAME,
+      ABSENDER(),
+      ABSENDER_NAME(),
       empfaenger,
       schreiben.betreff,
       schreiben.koerper,

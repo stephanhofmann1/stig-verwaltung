@@ -36,6 +36,14 @@ export const DOKUMENTARTEN = [
   "mietvertrag",
   "uebergabeprotokoll",
   "energieausweis",
+  // Seit db/038 (Akten): was in einer Hausverwaltung sonst an Papier anfällt.
+  "brief",
+  "bescheid",
+  "rechnung",
+  "vertrag",
+  "versicherung",
+  "bank",
+  "protokoll",
   "sonstige",
 ] as const;
 
@@ -47,6 +55,13 @@ export const ART_LABEL: Record<Dokumentart, string> = {
   mietvertrag: "Mietvertrag",
   uebergabeprotokoll: "Übergabeprotokoll",
   energieausweis: "Energieausweis",
+  brief: "Brief",
+  bescheid: "Bescheid",
+  rechnung: "Rechnung",
+  vertrag: "Vertrag",
+  versicherung: "Versicherung",
+  bank: "Bank",
+  protokoll: "Protokoll",
   sonstige: "Sonstiges",
 };
 

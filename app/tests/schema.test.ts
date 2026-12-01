@@ -263,6 +263,17 @@ test("jede ON-CONFLICT-Klausel trifft eine vorhandene Eindeutigkeit", () => {
       });
     }
 
+    // Ein Primärschlüssel ist auch eine Eindeutigkeit. Bis db/039 stand
+    // kein ON CONFLICT auf einem Primärschlüssel, darum fehlte er hier;
+    // autonomie (mandant_id, art) und systemeinstellung (schluessel)
+    // sind die ersten. Zwei Formen: als eigene Zeile und an der Spalte.
+    for (const m of sql.matchAll(/\bPRIMARY\s+KEY\s*\(([^)]+)\)/gi)) {
+      ereignisse.push({ bei: m.index!, art: "add-anonym", spalten: spaltenliste(m[1]) });
+    }
+    for (const m of sql.matchAll(/^\s*([a-z_][a-z0-9_]*)\s+[^,\n]*?\bPRIMARY\s+KEY\b(?!\s*\()/gim)) {
+      ereignisse.push({ bei: m.index!, art: "add-anonym", spalten: m[1].toLowerCase() });
+    }
+
     for (const m of sql.matchAll(
       /DROP\s+CONSTRAINT\s+(?:IF\s+EXISTS\s+)?([a-z_][a-z0-9_]*)/gi,
     )) {

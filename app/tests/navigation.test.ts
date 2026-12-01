@@ -65,6 +65,10 @@ describe("Was auf dem Telefon übrig bleibt", () => {
     // Kontoauszug -- fuer die Steuer. Sie laesst sich nicht unter
     // /belege verstecken, weil man sie sonst nicht findet.
     //
+    // 01.12.2026: bei 13 geblieben. Posteingang und Akten kamen dazu,
+    // dafuer gingen Ablage (an die Belege) und Bankanbindung und
+    // Weisungen (unter Einstellungen).
+    //
     // Bei der naechsten Erhoehung ist die Frage nicht mehr "passt noch
     // eine rein", sondern ob die Navigation nicht dem MANDANTEN folgen
     // muss: Im privaten Mandanten sind Mietenbuch, Objekte, Einheiten
@@ -133,15 +137,10 @@ describe("Die Namen in der Gruppe Geld", () => {
       "\n    ],",
     );
     // Der Auszug kommt herein, die Zahlung wird zugeordnet, sie bekommt
-    // einen Beleg -- und die Ablage ist der Weg, einen Beleg zu
-    // erfassen, der NICHT ueber den Auszug kommt. Sie steht deshalb
-    // hinter den Belegen und vor den Rueckstaenden.
-    assert.deepEqual(geld, [
-      "/konten",
-      "/zahlungen",
-      "/belege",
-      "/ablage",
-      "/mahnwesen",
-    ]);
+    // einen Beleg. Die Ablage (Beleg erfassen ohne Auszug) stand bis
+    // 01.12.2026 als eigener Punkt zwischen Belegen und Rueckstaenden;
+    // seit es die Akten gibt, haengt sie an den Belegen (auch: /ablage).
+    assert.deepEqual(geld, ["/konten", "/zahlungen", "/belege", "/mahnwesen"]);
+    assert.match(navi, /href: "\/belege", text: "Belege", auch: \["\/ablage"\]/);
   });
 });

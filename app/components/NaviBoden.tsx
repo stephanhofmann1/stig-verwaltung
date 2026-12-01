@@ -81,7 +81,7 @@ import { istAktiv, UNTEN, type Punkt } from "./Navi";
  */
 const ZIELE: Punkt[] = [
   { href: "/cockpit", text: "Cockpit" },
-  { href: "/mietenbuch", text: "Mietenbuch" },
+  { href: "/posteingang", text: "Post" },
   { href: "/vorgaenge", text: "Vorgänge", auch: ["/vorgang"] },
   { href: "/mahnwesen", text: "Rückstände" },
   { href: "/belege", text: "Belege" },
@@ -162,18 +162,18 @@ function ZeichenCockpit() {
 }
 
 /**
- * Mietenbuch: ein Raster.
+ * Post: ein Umschlag mit Pfeil hinein.
  *
- * Genau das ist die Seite -- Zeilen (Mietverhaeltnisse) ueber Spalten
- * (Monate). Das Zeichen zeigt die Form der Seite und nicht ihr Thema;
- * Geld kommt auf drei weiteren Seiten vor, dieses Raster nur hier.
+ * Seit 01.12.2026 statt des Mietenbuchs in der Leiste: Auf dem Telefon
+ * wird ein Brief fotografiert; das breite Raster des Mietenbuchs liest
+ * man am Rechner.
  */
-function ZeichenMietenbuch() {
+function ZeichenPosteingang() {
   return (
     <svg {...ZEICHEN}>
-      <rect x="3" y="4.25" width="18" height="15.5" rx="1.75" />
-      <path d="M3 9.5h18" />
-      <path d="M9.5 9.5v10.25" />
+      <rect x="3" y="7.25" width="18" height="13" rx="1.75" />
+      <path d="m3.5 8 8.5 6 8.5-6" />
+      <path d="M12 2.75v5.5M9.75 6 12 8.25 14.25 6" />
     </svg>
   );
 }
@@ -220,7 +220,7 @@ function ZeichenBelege() {
  *  lesbar bleibt — dort steht die Entscheidung, hier die Zeichnung. */
 const ZEICHEN_ZU_WEG: Record<string, () => React.ReactElement> = {
   "/cockpit": ZeichenCockpit,
-  "/mietenbuch": ZeichenMietenbuch,
+  "/posteingang": ZeichenPosteingang,
   "/vorgaenge": ZeichenVorgaenge,
   "/mahnwesen": ZeichenRueckstaende,
   "/belege": ZeichenBelege,

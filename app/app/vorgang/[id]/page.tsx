@@ -196,6 +196,17 @@ export default async function Vorgangsakte({
   );
   if (!kopf) notFound();
 
+  const schriftstuecke = await query<{
+    id: string;
+    bezeichnung: string | null;
+    dateiname: string;
+    absender: string | null;
+  }>(
+    `SELECT id, bezeichnung, dateiname, absender
+       FROM dokument WHERE vorgang_id = $1 ORDER BY angelegt_am`,
+    [id],
+  );
+
   const [eintraege, protokoll, mietverhaeltnis, auswahl] = await Promise.all([
     query<Eintrag>(
       `SELECT id, richtung, status, kanal, von_email, von_name, an_emails,
@@ -386,6 +397,32 @@ export default async function Vorgangsakte({
 
           {darfSchreiben && nachziehbar && kopf.status !== "erledigt" && (
             <EntwurfNachziehen id={kopf.id} />
+          )}
+
+          {/*
+            Schriftstücke aus dem Posteingang (01.12.2026). Ein Brief ist
+            keine Nachricht im Verlauf -- sonst schriebe der nächtliche
+            Agent eine Antwort an eine Mailadresse, die es nicht gibt.
+            Er steht hier, mit dem Weg zu den Vorschlägen.
+          */}
+          {schriftstuecke.length > 0 && (
+            <section className="akte-abschnitt">
+              <div className="akte-abschnitt-kopf">
+                <h2>Schriftstück</h2>
+              </div>
+              <ul className="klammer">
+                {schriftstuecke.map((d) => (
+                  <li key={d.id}>
+                    <a href={`/api/dokumente/${d.id}`} target="_blank" rel="noreferrer">
+                      {d.bezeichnung || d.dateiname}
+                    </a>
+                    {d.absender ? ` · ${d.absender}` : ""}
+                    {" · "}
+                    <Link href="/posteingang">Vorschläge im Posteingang</Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
 
           <section className="akte-abschnitt">
