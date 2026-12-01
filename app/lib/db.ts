@@ -1,5 +1,6 @@
 import { Pool, type PoolClient, type QueryResultRow } from "pg";
 import { gesetzterMandant } from "./mandant";
+import { KEKS_GESAMT, NUR_LESEN } from "./gesamtsicht";
 
 declare global {
   // eslint-disable-next-line no-var
@@ -46,6 +47,61 @@ async function setzeMandant(c: PoolClient, mandantId: string) {
   await c.query(`SELECT set_config('app.mandant', $1, true)`, [mandantId]);
 }
 
+/**
+ * Die Gesamtsicht (db/042): Wer mehrere Bereiche hat, kann sie zusammen
+ * LESEN. Dann wird app.mandanten auf diese Bereiche gesetzt, und die
+ * Transaktion laeuft READ ONLY -- in der Gesamtsicht wird nichts geaendert,
+ * auch nicht aus Versehen im falschen Bereich.
+ *
+ * Die Liste kommt aus zugaenge_fuer() (lib/zugang.ts), also aus der
+ * Datenbank, nicht aus dem Keks. Der Keks sagt nur "ich moechte die
+ * Gesamtsicht"; welche Bereiche das sind, entscheidet die Datenbank.
+ *
+ * Nie bei ausdruecklichem Kontext (mitMandant): Naechtliche Laeufe und der
+ * Maileingang arbeiten immer in genau einem Mandanten.
+ */
+export { KEKS_GESAMT, NUR_LESEN };
+
+const zugangsCache = new Map<string, { bis: number; ids: string[] }>();
+
+async function gesamtsichtBestimmen(): Promise<string[] | null> {
+  if (gesetzterMandant()) return null;
+  try {
+    const { cookies } = await import("next/headers");
+    if ((await cookies()).get(KEKS_GESAMT)?.value !== "1") return null;
+    const { angemeldeteSitzung } = await import("./anmeldung");
+    const sitzung = await angemeldeteSitzung();
+    if (!sitzung || sitzung.rolle === "mieter") return null;
+    const schluessel = `${sitzung.name}|${sitzung.heimat ?? sitzung.mandant}`;
+    const gemerkt = zugangsCache.get(schluessel);
+    if (gemerkt && gemerkt.bis > Date.now()) return gemerkt.ids.length > 1 ? gemerkt.ids : null;
+    const { zugaengeFuer } = await import("./zugang");
+    const ids = (await zugaengeFuer(sitzung)).map((z) => z.mandant);
+    // 30 Sekunden: Ein entzogener Zugang wirkt spaetestens dann.
+    zugangsCache.set(schluessel, { bis: Date.now() + 30_000, ids });
+    return ids.length > 1 ? ids : null;
+  } catch {
+    return null;
+  }
+}
+
+function uebersetze(e: unknown): unknown {
+  // 25006: read_only_sql_transaction
+  if (e && typeof e === "object" && (e as { code?: string }).code === "25006") {
+    return new Error(NUR_LESEN);
+  }
+  return e;
+}
+
+async function beginne(c: PoolClient, mandant: string) {
+  const gesamt = await gesamtsichtBestimmen();
+  await c.query(gesamt ? "BEGIN READ ONLY" : "BEGIN");
+  await setzeMandant(c, mandant);
+  if (gesamt) {
+    await c.query(`SELECT set_config('app.mandanten', $1, true)`, [gesamt.join(",")]);
+  }
+}
+
 class KeinMandant extends Error {
   constructor() {
     super(
@@ -66,14 +122,13 @@ export async function query<T extends QueryResultRow>(
 
   const client = await pool.connect();
   try {
-    await client.query("BEGIN");
-    await setzeMandant(client, mandant);
+    await beginne(client, mandant);
     const res = await client.query<T>(sql, params);
     await client.query("COMMIT");
     return res.rows;
   } catch (e) {
     await client.query("ROLLBACK").catch(() => {});
-    throw e;
+    throw uebersetze(e);
   } finally {
     client.release();
   }
@@ -94,14 +149,13 @@ export async function tx<T>(fn: (c: PoolClient) => Promise<T>) {
 
   const client = await pool.connect();
   try {
-    await client.query("BEGIN");
-    await setzeMandant(client, mandant);
+    await beginne(client, mandant);
     const out = await fn(client);
     await client.query("COMMIT");
     return out;
   } catch (e) {
     await client.query("ROLLBACK").catch(() => {});
-    throw e;
+    throw uebersetze(e);
   } finally {
     client.release();
   }

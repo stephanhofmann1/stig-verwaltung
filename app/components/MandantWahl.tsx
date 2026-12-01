@@ -27,12 +27,18 @@ export interface MandantAngabe {
   kuerzel: string;
 }
 
+/** Wert der Auswahl für die Gesamtsicht -- keine Mandantenkennung. */
+const ALLE = "alle";
+
 export function MandantWahl({
   aktiv,
   zugaenge,
+  gesamt = false,
 }: {
   aktiv: MandantAngabe | null;
   zugaenge: MandantAngabe[];
+  /** Gesamtsicht an: alle Bereiche lesen (db/042). */
+  gesamt?: boolean;
 }) {
   const router = useRouter();
   const [laeuft, setLaeuft] = useState(false);
@@ -52,15 +58,22 @@ export function MandantWahl({
   }
 
   async function wechsle(ziel: string) {
-    if (ziel === aktiv!.mandant) return;
+    if (ziel === aktiv!.mandant && !gesamt) return;
     setLaeuft(true);
     setFehler(null);
     try {
-      const r = await fetch("/api/mandant/wechseln", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ mandant: ziel }),
-      });
+      const r =
+        ziel === ALLE
+          ? await fetch("/api/mandant/gesamtsicht", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ an: true }),
+            })
+          : await fetch("/api/mandant/wechseln", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ mandant: ziel }),
+            });
       if (!r.ok) {
         const d = await r.json().catch(() => ({}));
         setFehler(d.fehler ?? "Der Wechsel hat nicht geklappt.");
@@ -84,7 +97,7 @@ export function MandantWahl({
       </label>
       <select
         id="mandantwahl"
-        value={aktiv.mandant}
+        value={gesamt ? ALLE : aktiv.mandant}
         disabled={laeuft}
         onChange={(e) => void wechsle(e.target.value)}
       >
@@ -93,6 +106,7 @@ export function MandantWahl({
             {z.name}
           </option>
         ))}
+        <option value={ALLE}>Alle Bereiche (nur lesen)</option>
       </select>
       {fehler && <span className="mandantwahl-fehler">{fehler}</span>}
     </div>

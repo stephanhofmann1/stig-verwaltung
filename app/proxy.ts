@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { pruefeSitzung, COOKIE_NAME, type Rolle } from "@/lib/sitzung";
+import { KEKS_GESAMT, NUR_LESEN } from "@/lib/gesamtsicht";
 
 /**
  * Nichts ist ohne Anmeldung erreichbar.
@@ -199,6 +200,24 @@ export function proxy(req: NextRequest) {
     ziel.pathname = sitzung.rolle === "mieter" ? "/mieter" : "/cockpit";
     ziel.search = "";
     return NextResponse.redirect(ziel);
+  }
+
+  /*
+    Gesamtsicht (db/042): nur lesen. Die Datenbank sorgt dafür ohnehin
+    (READ ONLY), aber dort käme der Fehler mitten aus einer Route und
+    hieße für den Browser "500". Hier wird jeder Schreibversuch vorher
+    mit einem klaren Satz abgewiesen. Ausgenommen ist nur der Weg HINAUS:
+    Bereich wählen oder Gesamtsicht ausschalten.
+  */
+  if (
+    req.cookies.get(KEKS_GESAMT)?.value === "1" &&
+    SCHREIBEND.has(req.method) &&
+    pfad.startsWith("/api/") &&
+    pfad !== "/api/mandant/wechseln" &&
+    pfad !== "/api/mandant/gesamtsicht" &&
+    !pfad.startsWith("/api/anmelden")
+  ) {
+    return NextResponse.json({ ok: false, fehler: NUR_LESEN }, { status: 409 });
   }
 
   /*

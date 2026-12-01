@@ -3955,3 +3955,13 @@ a.marker:hover { text-decoration: underline; text-underline-offset: 0.15em; }
 .posten.ohne-nummer { grid-template-columns: minmax(0, 1fr) auto; }
 .posten.ohne-nummer .betreff { display: flex; flex-direction: column; gap: 0.125rem; }
 a.posten.ohne-nummer { color: var(--fg); text-decoration: none; }
+
+/* Gesamtsicht (db/042): ein leiser Streifen, damit klar ist, dass man liest. */
+.gesamtsicht-hinweis {
+  margin: 0 0 1rem;
+  padding: 0.5rem 0.875rem;
+  border-radius: var(--radius-m);
+  background: var(--akzent-flaeche);
+  color: var(--fg);
+  font-size: var(--t-klein);
+}

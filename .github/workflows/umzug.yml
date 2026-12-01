@@ -1,0 +1,79 @@
+name: Objekt umziehen
+
+# Ein Haus in einen anderen Mandanten umziehen (db/043, umzug.sh).
+#
+# Nur von Hand (Actions → "Objekt umziehen" → Run workflow). Erst mit
+# Modus "probe" laufen lassen und die Ausgabe lesen: was umzieht, was
+# kopiert wird, ob es Konflikte gibt. Dann mit "ausfuehren" -- das sichert
+# vorher die ganze Datenbank auf dem Server (sicherungen/).
+
+on:
+  workflow_dispatch:
+    inputs:
+      objekt:
+        description: "Name des Objekts, genau wie in der Verwaltung"
+        required: true
+        default: "Augartenstraße 91"
+      ziel_name:
+        description: "Name des Zielbereichs"
+        required: true
+        default: "Stephan Hofmann (privat)"
+      ziel_kuerzel:
+        description: "Kürzel des Zielbereichs (klein, ohne Leerzeichen)"
+        required: true
+        default: "hofmann"
+      zugang_fuer:
+        description: "Benutzername, der den neuen Bereich sehen darf"
+        required: true
+        default: "stephan"
+      modus:
+        description: "probe = nur ansehen, ausfuehren = sichern und umziehen"
+        required: true
+        type: choice
+        options: [probe, ausfuehren]
+        default: probe
+
+concurrency:
+  group: einspielen
+  cancel-in-progress: false
+
+jobs:
+  umziehen:
+    runs-on: ubuntu-latest
+    environment: produktion
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Schlüssel und Rechnerkennung einrichten
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          # Derselbe festgeschriebene Fingerabdruck wie in einspielen.yml.
+          ERWARTET: "SHA256:vLUmmo5ntbDtoaad6+kk7ipWpx5Xl4+5lq0LIAYyD3k"
+          HOST: 78.47.196.190
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -t ed25519 "$HOST" > /tmp/host.pub 2>/dev/null
+          GEFUNDEN=$(ssh-keygen -lf /tmp/host.pub | awk '{print $2}')
+          [ "$GEFUNDEN" = "$ERWARTET" ] || { echo "::error::Anderer Server-Schlüssel als erwartet."; exit 1; }
+          cat /tmp/host.pub >> ~/.ssh/known_hosts
+
+      - name: Umziehen (${{ inputs.modus }})
+        env:
+          OBJEKT: ${{ inputs.objekt }}
+          ZIEL_NAME: ${{ inputs.ziel_name }}
+          ZIEL_KUERZEL: ${{ inputs.ziel_kuerzel }}
+          ZUGANG_FUER: ${{ inputs.zugang_fuer }}
+          MODUS: ${{ inputs.modus }}
+        run: |
+          set -euo pipefail
+          scp -q umzug.sh root@78.47.196.190:/opt/stig/umzug.sh
+          # Die Eingaben gehen als Umgebung hinüber, sauber gequotet --
+          # nie in den Befehl hineingeschrieben.
+          q() { printf '%q' "$1"; }
+          ssh root@78.47.196.190 \
+            "cd /opt/stig && OBJEKT=$(q "$OBJEKT") ZIEL_NAME=$(q "$ZIEL_NAME") ZIEL_KUERZEL=$(q "$ZIEL_KUERZEL") ZUGANG_FUER=$(q "$ZUGANG_FUER") MODUS=$(q "$MODUS") bash umzug.sh" \
+            | tee /tmp/umzug.log
+          grep -q '^UMZUG-VOLLSTAENDIG$' /tmp/umzug.log || { echo "::error::Nicht zu Ende gelaufen."; exit 1; }
