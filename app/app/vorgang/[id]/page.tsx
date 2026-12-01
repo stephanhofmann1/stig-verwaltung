@@ -3,32 +3,57 @@ import { notFound } from "next/navigation";
 import { one, query } from "@/lib/db";
 import { KATEGORIE_LABEL, STATUS_LABEL } from "@/lib/typen";
 import type { Kategorie, VorgangStatus } from "@/lib/typen";
-import { aktenzeichen, tag, zeitpunkt } from "@/lib/formate";
+import { aktenzeichen, heuteIso, tag, zeitpunkt } from "@/lib/formate";
 import { angemeldeteSitzung } from "@/lib/anmeldung";
-import { teileAkte } from "@/lib/vorgangstatus";
+import { entwurfNachziehbar, teileAkte } from "@/lib/vorgangstatus";
+import { fristAngabe, lageDesVorgangs } from "@/lib/vorgangslage";
+import { anhaengeZuMehreren } from "@/lib/anhaenge";
 import { EntwurfKarte } from "@/components/EntwurfKarte";
-import { VorgangSchalter } from "@/components/VorgangSchalter";
-import { Anhaenge } from "@/components/Anhaenge";
+import { einordnungSatz, type HerkunftDaten } from "@/components/Herkunft";
+import { Nachricht, type NachrichtDaten } from "@/components/Nachricht";
+import type { AnhangAnzeige } from "@/components/Anhaenge";
+import {
+  EntwurfNachziehen,
+  KategorieWahl,
+  OhneAntwort,
+  SperreWahl,
+  StatusWahl,
+} from "@/components/VorgangSteuerung";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Eine Vorgangsakte -- und seit dieser Fassung auch die Stelle, an der sie
- * geschlossen werden kann.
+ * Eine Vorgangsakte.
  *
- * Vorher lud die Seite v.frist, zeigte sie nicht an, und bot unten eine
- * einzige Handlung: zurueck zur Uebersicht. Erledigt, wartet, eine falsche
- * Kategorie oder eine falsche Heikel-Markierung waren nur ueber die
- * Datenbank zu aendern. Drei Dinge kommen deshalb hinzu:
+ * NEU AUFGEBAUT AM 01.12.2026
  *
- *   - Die Frist steht im Aktenkopf. Sie war schon da, sie war nur nicht zu
- *     sehen -- und eine Frist, die niemand sieht, ist keine.
- *   - Der leere Verlauf bekommt einen Leerzustand. Ein leeres <div> sah
- *     nach einem Ladefehler aus.
- *   - Unter der Akte stehen die Schalter und darunter das Protokoll der
- *     Entscheidungen. Das Protokoll gehoert hierher und nicht in eine
- *     Verwaltungsansicht: Wer die Sperre aufgehoben hat und warum, ist eine
- *     Frage an die Akte.
+ * Die Akte "Angebot" mit fünf Mails war 10.800 Pixel lang, und "Erledigt"
+ * stand ganz unten. Drei Gründe, drei Änderungen:
+ *
+ *   1. Jede Mail trug den ganzen bisherigen Verlauf als Zitat mit, dazu
+ *      Signaturen und Leerzeilen aus der HTML-Umwandlung. Der Verlauf
+ *      zeigt jetzt je Nachricht nur, was neu ist (lib/mailtext.ts);
+ *      ältere Nachrichten stehen zugeklappt als eine Zeile da, wie eine
+ *      Konversation in Apple Mail. Nichts davon ist weg -- ein Klick.
+ *
+ *   2. Der Zustand stand in vier Kästen an vier Stellen. Jetzt steht
+ *      unter dem Titel ein Satz, der sagt, was dran ist
+ *      (lib/vorgangslage.ts), und daneben der Status als Segmentschalter.
+ *
+ *   3. Kategorie, Sperre, Einordnung und die Liste der Änderungen sind
+ *      Angaben ZUM Vorgang, keine Arbeit AN ihm. Sie stehen rechts in
+ *      einer ruhigen Spalte (auf dem Telefon darunter), statt als
+ *      Formularblock mit Erklärungsabsätzen unter dem Verlauf.
+ *
+ * Was bleibt, mit Absicht: Der Entwurf steht VOR dem Verlauf ("Zu
+ * entscheiden", 07.11.2026). Wer die Akte öffnet, will antworten -- und
+ * die Teilung in Entwürfe und Verlauf macht teileAkte() aus
+ * lib/vorgangstatus.ts, damit keine Nachricht verschwindet und keine
+ * doppelt steht.
+ *
+ * Alles wird hier auf dem Server geladen, in drei Abfragen. Der alte
+ * Schalter holte sich seinen Stand nach dem Laden noch einmal selbst;
+ * die Seite stand dann einen Moment ohne Herkunft und Nachziehknopf da.
  */
 
 interface Kopf {
@@ -39,24 +64,27 @@ interface Kopf {
   status: VorgangStatus;
   heikel: boolean;
   frist: string | null;
+  angelegt_am: string;
+  herkunft: string | null;
+  einordnung_quelle: string | null;
+  einordnung_stichwort: string | null;
+  einordnung_fundstelle: string | null;
+  kein_entwurf_code: string | null;
+  kein_entwurf_grund: string | null;
+  ohne_antwort_grund: string | null;
   kontakt_name: string | null;
+  kontakt_firma: string | null;
+  kontakt_email: string | null;
+  objekt_id: string | null;
+  objekt_name: string | null;
+  einheit_id: string | null;
+  einheit_name: string | null;
 }
 
-interface Eintrag {
-  id: string;
-  richtung: "ein" | "aus";
+interface Eintrag extends NachrichtDaten {
   status: string;
-  kanal: string;
-  von_email: string;
-  von_name: string | null;
-  an_emails: string[];
   betreff: string;
-  koerper_text: string;
-  verfasst_von: "agent" | "mensch" | null;
   agent_notiz: string | null;
-  empfangen_am: string | null;
-  gesendet_am: string | null;
-  angelegt_am: string;
 }
 
 /** Eine Zeile des Entscheidungsprotokolls. */
@@ -71,7 +99,6 @@ interface ProtokollZeile {
   zeitpunkt: string;
 }
 
-/** Nur die drei Ereignisse, die von dieser Seite aus entstehen. */
 /*
   Welche Protokollereignisse in der Akte erscheinen.
 
@@ -95,23 +122,32 @@ const PROTOKOLL_EREIGNISSE = [
 ];
 
 const EREIGNIS_TEXT: Record<string, string> = {
-  vorgang_status_geaendert: "Status geändert",
-  vorgang_kategorie_geaendert: "Kategorie geändert",
-  vorgang_heikel_geaendert: "Sperre für die Automatik geändert",
+  vorgang_status_geaendert: "Status",
+  vorgang_kategorie_geaendert: "Kategorie",
+  vorgang_heikel_geaendert: "Sperre für KI-Entwürfe",
   vorgang_ohne_antwort_geschlossen: "Ohne Antwort geschlossen",
-  entwurf_neu_erzeugt: "Entwurf auf Anweisung neu erzeugt",
+  entwurf_neu_erzeugt: "Entwurf neu erzeugt",
+};
+
+const HERKUNFT_TEXT: Record<string, string> = {
+  email: "per E-Mail",
+  whatsapp: "per WhatsApp",
+  kleinanzeigen: "über Kleinanzeigen",
+  wg_gesucht: "über WG-Gesucht",
+  telefon: "nach einem Anruf",
+  sonstige: "von Hand angelegt",
 };
 
 /**
  * Wie ein Vorher/Nachher-Wert im Protokoll lesbar wird.
  *
  * Die Datenbank speichert "behoerde" und true/false. Auf der Seite soll
- * "Behörde" und "heikel"/"nicht heikel" stehen -- die Protokollzeile wird
+ * "Behörde" und "gesperrt"/"erlaubt" stehen -- die Protokollzeile wird
  * im Streitfall gelesen, nicht ausgewertet.
  */
 function lesbar(wert: unknown): string {
-  if (wert === true) return "heikel";
-  if (wert === false) return "nicht heikel";
+  if (wert === true) return "gesperrt";
+  if (wert === false) return "erlaubt";
   if (typeof wert === "string") {
     return (
       STATUS_LABEL[wert as VorgangStatus] ??
@@ -122,33 +158,32 @@ function lesbar(wert: unknown): string {
   return String(wert ?? "—");
 }
 
-/** Wie dringend ist die Frist? Entscheidet nur über die Auszeichnung. */
-function fristLage(frist: string, heute: string): { text: string; heikel: boolean } {
-  const tage = Math.round(
-    (new Date(frist + "T12:00:00Z").getTime() -
-      new Date(heute + "T12:00:00Z").getTime()) /
-      86_400_000,
-  );
-  if (tage < 0) return { text: `Frist ${tag(frist)} — überschritten`, heikel: true };
-  if (tage === 0) return { text: `Frist ${tag(frist)} — heute`, heikel: true };
-  if (tage <= 14) return { text: `Frist ${tag(frist)} — in ${tage} Tagen`, heikel: true };
-  return { text: `Frist ${tag(frist)}`, heikel: false };
-}
-
 export default async function Vorgangsakte({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const sitzung = await angemeldeteSitzung();
   const darfSchreiben = sitzung?.rolle === "verwalter";
 
   const kopf = await one<Kopf>(
     `SELECT v.id, v.nummer, v.betreff, v.kategorie, v.status, v.heikel,
-            v.frist::text, k.anzeigename AS kontakt_name
+            v.frist::text, v.angelegt_am, v.herkunft,
+            v.einordnung_quelle, v.einordnung_stichwort, v.einordnung_fundstelle,
+            v.kein_entwurf_code, v.kein_entwurf_grund, v.ohne_antwort_grund,
+            k.anzeigename AS kontakt_name, k.firma AS kontakt_firma,
+            (SELECT ke.email FROM kontakt_email ke
+              WHERE ke.kontakt_id = k.id
+              ORDER BY ke.ist_primaer DESC, ke.email
+              LIMIT 1) AS kontakt_email,
+            o.id AS objekt_id, o.name AS objekt_name,
+            e.id AS einheit_id, e.bezeichnung AS einheit_name
        FROM vorgang v
        LEFT JOIN kontakt k ON k.id = v.kontakt_id
+       LEFT JOIN objekt o ON o.id = v.objekt_id
+       LEFT JOIN einheit e ON e.id = v.einheit_id
       WHERE v.id = $1`,
     [id],
   );
@@ -174,187 +209,319 @@ export default async function Vorgangsakte({
     ),
   ]);
 
-  // Entwuerfe und Verlauf getrennt: siehe die Begruendung unten am
-  // Abschnitt "Zu entscheiden". Die Teilung selbst steht in
-  // lib/vorgangstatus.ts, weil sie dort pruefbar ist -- sie muss
-  // halten, dass keine Nachricht verschwindet und keine doppelt steht.
+  // Entwuerfe und Verlauf getrennt: Die Teilung steht in
+  // lib/vorgangstatus.ts, weil sie dort pruefbar ist -- sie muss halten,
+  // dass keine Nachricht verschwindet und keine doppelt steht.
   const { entwuerfe, verlauf } = teileAkte(eintraege);
 
-  const heute = new Date().toISOString().slice(0, 10);
-  const frist = kopf.frist ? fristLage(kopf.frist, heute) : null;
+  const anhangKarte = await anhaengeZuMehreren(verlauf.map((n) => n.id));
+  const anhaengeVon = (nachrichtId: string): AnhangAnzeige[] =>
+    (anhangKarte.get(nachrichtId) ?? []).map((a) => ({
+      id: a.id,
+      dateiname: a.dateiname,
+      mime_typ: a.mime_typ,
+      richtung: a.richtung,
+      groesse_bytes: Number(a.groesse_bytes),
+    }));
+
+  const heute = heuteIso();
+  const letzte = verlauf.at(-1) ?? null;
+  const kontakt = kopf.kontakt_name ?? letzteEingang(verlauf)?.von_name ?? null;
+  const nachziehbar = entwurfNachziehbar({
+    heikel: kopf.heikel,
+    kategorie: kopf.kategorie,
+    offene_entwuerfe: entwuerfe.length,
+    hat_eingang: verlauf.some((n) => n.richtung === "ein"),
+    ohne_antwort_grund: kopf.ohne_antwort_grund,
+  });
+  const lage = lageDesVorgangs({
+    status: kopf.status,
+    heikel: kopf.heikel,
+    offeneEntwuerfe: entwuerfe.length,
+    kontakt,
+    letzte: letzte
+      ? {
+          richtung: letzte.richtung,
+          tag: heuteIso(new Date(letzte.gesendet_am ?? letzte.empfangen_am ?? letzte.angelegt_am)),
+        }
+      : null,
+    ohneAntwortGrund: kopf.ohne_antwort_grund,
+    keinEntwurfGrund: kopf.kein_entwurf_grund,
+    nachziehbar,
+    heute,
+  });
+  const frist =
+    kopf.frist && kopf.status !== "erledigt" ? fristAngabe(kopf.frist, heute) : null;
+
+  const herkunftDaten: HerkunftDaten = {
+    kategorie: kopf.kategorie,
+    heikel: kopf.heikel,
+    einordnung_quelle: kopf.einordnung_quelle,
+    einordnung_stichwort: kopf.einordnung_stichwort,
+    einordnung_fundstelle: kopf.einordnung_fundstelle,
+    kein_entwurf_code: kopf.kein_entwurf_code,
+    kein_entwurf_grund: kopf.kein_entwurf_grund,
+    entwurf_quelle: null,
+    entwurf_modell: null,
+    entwurf_fassung_nr: null,
+    ohne_antwort_grund: kopf.ohne_antwort_grund,
+  };
 
   return (
-    <>
-      <div className="akte-kopf">
-        <span className="aktenzeichen ziffern">Vorgang {aktenzeichen(kopf.nummer)}</span>
-        <div>
+    <article className="akte">
+      <header className="akte-kopf">
+        <Link href="/vorgaenge" className="zurueck">
+          Vorgänge
+        </Link>
+
+        <div className="akte-titel">
           <h1>{kopf.betreff}</h1>
-          <div className="akte-meta">
-            <span>{kopf.kontakt_name ?? "Unbekannter Absender"}</span>
-            <span>{KATEGORIE_LABEL[kopf.kategorie]}</span>
-            <span>{STATUS_LABEL[kopf.status]}</span>
-            {/* Die Frist stand bisher nur in der Abfrage. */}
-            {frist &&
-              (frist.heikel ? (
-                <span className="marker" data-art="heikel">
-                  {frist.text}
-                </span>
-              ) : (
-                <span className="ziffern">{frist.text}</span>
+          {darfSchreiben ? (
+            <StatusWahl id={kopf.id} status={kopf.status} />
+          ) : (
+            <span className="schild">{STATUS_LABEL[kopf.status]}</span>
+          )}
+        </div>
+
+        <p className="akte-meta">
+          {kontakt && <span>{kontakt}</span>}
+          {kopf.objekt_name && (
+            <span>
+              {kopf.objekt_name}
+              {kopf.einheit_name ? ` · ${kopf.einheit_name}` : ""}
+            </span>
+          )}
+          <span>{KATEGORIE_LABEL[kopf.kategorie]}</span>
+          {frist && (
+            <span className="marker" data-art={frist.vorbei ? "fehl" : frist.draengt ? "warn" : undefined}>
+              {frist.text}
+            </span>
+          )}
+          {kopf.heikel && kopf.status !== "erledigt" && (
+            <span className="marker" data-art="heikel">
+              Heikel
+            </span>
+          )}
+        </p>
+
+        <p className="lage" data-art={lage.art}>
+          <strong>{lage.titel}</strong>
+          {lage.text && <span>{lage.text}</span>}
+        </p>
+      </header>
+
+      <div className="akte-raster">
+        <div className="akte-haupt">
+          {/*
+            DER ENTWURF STEHT OBEN (07.11.2026, weiter gueltig)
+
+            Der Verlauf ist Zusammenhang, der Entwurf ist die Entscheidung.
+            Die Entscheidung kommt zuerst; die Chronologie des Verlaufs
+            bleibt darunter unangetastet.
+          */}
+          {entwuerfe.length > 0 && (
+            <section className="akte-abschnitt">
+              <div className="akte-abschnitt-kopf">
+                <h2>Zu entscheiden</h2>
+                {entwuerfe.length > 1 && (
+                  <span className="zaehler ziffern">{entwuerfe.length}</span>
+                )}
+              </div>
+              {entwuerfe.map((e) => (
+                <EntwurfKarte
+                  key={e.id}
+                  id={e.id}
+                  betreff={e.betreff}
+                  koerper={e.koerper_text}
+                  empfaenger={e.an_emails}
+                  verfasstVon={e.verfasst_von}
+                  notiz={e.agent_notiz}
+                />
               ))}
-            {kopf.heikel && (
-              <span className="marker" data-art="heikel">
-                heikel — nicht automatisch beantworten
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
+            </section>
+          )}
 
-      {/*
-        DER ENTWURF STEHT OBEN (07.11.2026)
+          {darfSchreiben && nachziehbar && kopf.status !== "erledigt" && (
+            <EntwurfNachziehen id={kopf.id} />
+          )}
 
-        Vorher lief er in der Zeitleiste mit, also hinter dem ganzen
-        Verlauf. Chronologisch ist das richtig -- ein Entwurf ist das
-        jüngste Stück der Akte -- und in der Benutzung falsch: Wer die
-        Akte öffnet, will antworten, und musste erst an allen alten
-        Nachrichten vorbeiscrollen, um das Feld überhaupt zu finden.
-
-        Der Verlauf ist Zusammenhang, der Entwurf ist die Entscheidung.
-        Die Entscheidung kommt zuerst; die Chronologie des Verlaufs
-        bleibt darunter unangetastet.
-      */}
-      {entwuerfe.length > 0 && (
-        <section className="abschnitt">
-          <div className="titelzeile">
-            <h2>Zu entscheiden</h2>
-            <span className="zaehler ziffern">{entwuerfe.length}</span>
-          </div>
-          {entwuerfe.map((e) => (
-            <EntwurfKarte
-              key={e.id}
-              id={e.id}
-              betreff={e.betreff}
-              koerper={e.koerper_text}
-              empfaenger={e.an_emails}
-              verfasstVon={e.verfasst_von}
-              notiz={e.agent_notiz}
-            />
-          ))}
-        </section>
-      )}
-
-      {eintraege.length === 0 ? (
-        // Vorher stand hier ein leeres <div className="verlauf"> -- ein
-        // weisser Fleck, der wie ein Ladefehler aussieht. Einen Vorgang
-        // ohne Nachricht gibt es wirklich: von Hand angelegt, oder die
-        // einzige Nachricht wurde verworfen.
-        <div className="leer">
-          <strong>Noch keine Nachricht in dieser Akte</strong>
-          Der Vorgang steht, es ist nur nichts ein- oder ausgegangen —
-          entweder von Hand angelegt, oder der einzige Entwurf wurde
-          verworfen. Antworten entstehen über die Freigabe, nicht hier.
-        </div>
-      ) : (
-        <div className="verlauf">
-          {verlauf.length > 0 && entwuerfe.length > 0 && (
-            <div className="titelzeile">
+          <section className="akte-abschnitt">
+            <div className="akte-abschnitt-kopf">
               <h2>Verlauf</h2>
-              <span className="zaehler ziffern">{verlauf.length}</span>
+              {verlauf.length > 0 && (
+                <span className="zaehler ziffern">
+                  {verlauf.length} {verlauf.length === 1 ? "Nachricht" : "Nachrichten"}
+                </span>
+              )}
+            </div>
+            {verlauf.length === 0 ? (
+              <p className="leer">
+                Noch keine Nachricht. Der Vorgang steht, es ist nur nichts
+                ein- oder ausgegangen.
+              </p>
+            ) : (
+              <div className="faden">
+                {verlauf.map((n, i) => (
+                  <Nachricht
+                    key={n.id}
+                    n={n}
+                    // Aufgeklappt: die juengste Nachricht -- und bei
+                    // kurzen Verlaeufen alle.
+                    offen={i === verlauf.length - 1 || verlauf.length <= 2}
+                    anhaenge={anhaengeVon(n.id)}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+
+        <aside className="akte-seite" aria-label="Angaben zum Vorgang">
+          <dl className="angaben">
+            {kontakt && (
+              <div>
+                <dt>Kontakt</dt>
+                <dd>
+                  <span className="angabe-wert">{kontakt}</span>
+                  {kopf.kontakt_firma && kopf.kontakt_firma !== kontakt && (
+                    <span className="angabe-zusatz">{kopf.kontakt_firma}</span>
+                  )}
+                  {kopf.kontakt_email && (
+                    <a className="angabe-zusatz" href={`mailto:${kopf.kontakt_email}`}>
+                      {kopf.kontakt_email}
+                    </a>
+                  )}
+                </dd>
+              </div>
+            )}
+
+            <div>
+              <dt>Objekt</dt>
+              <dd>
+                {kopf.objekt_id ? (
+                  <>
+                    <Link className="angabe-wert" href={`/objekt/${kopf.objekt_id}`}>
+                      {kopf.objekt_name}
+                    </Link>
+                    {kopf.einheit_id && (
+                      <Link className="angabe-zusatz" href={`/einheit/${kopf.einheit_id}`}>
+                        {kopf.einheit_name}
+                      </Link>
+                    )}
+                  </>
+                ) : (
+                  <span className="angabe-leer">Keinem Haus zugeordnet</span>
+                )}
+              </dd>
+            </div>
+
+            <div>
+              <dt>Kategorie</dt>
+              <dd>
+                {darfSchreiben ? (
+                  <KategorieWahl id={kopf.id} kategorie={kopf.kategorie} heikel={kopf.heikel} />
+                ) : (
+                  <span className="angabe-wert">{KATEGORIE_LABEL[kopf.kategorie]}</span>
+                )}
+              </dd>
+            </div>
+
+            {kopf.frist && (
+              <div>
+                <dt>Frist</dt>
+                <dd>
+                  <span className="angabe-wert ziffern">{tag(kopf.frist)}</span>
+                  {frist && <span className="angabe-zusatz">{frist.rest}</span>}
+                </dd>
+              </div>
+            )}
+
+            <div>
+              <dt>KI-Entwürfe</dt>
+              <dd>
+                {darfSchreiben ? (
+                  <SperreWahl id={kopf.id} heikel={kopf.heikel} />
+                ) : (
+                  <span className="angabe-wert">{kopf.heikel ? "Gesperrt (heikel)" : "Erlaubt"}</span>
+                )}
+              </dd>
+            </div>
+
+            <div>
+              <dt>Angelegt</dt>
+              <dd>
+                <span className="angabe-wert ziffern">{tag(kopf.angelegt_am)}</span>
+                <span className="angabe-zusatz">
+                  Vorgang {aktenzeichen(kopf.nummer)}
+                  {kopf.herkunft && HERKUNFT_TEXT[kopf.herkunft]
+                    ? ` · ${HERKUNFT_TEXT[kopf.herkunft]}`
+                    : ""}
+                </span>
+              </dd>
+            </div>
+          </dl>
+
+          {darfSchreiben && kopf.status !== "erledigt" && (
+            <div className="angaben-aktion">
+              <OhneAntwort id={kopf.id} offeneEntwuerfe={entwuerfe.length} />
             </div>
           )}
-          {verlauf.map((e) => (
-            <article key={e.id} className="eintrag" data-richtung={e.richtung}>
-                <div className="eintrag-kopf">
-                  <span className="absender">
-                    {e.richtung === "ein"
-                      ? (e.von_name ?? e.von_email)
-                      : "STIG Verwaltung"}
-                  </span>
-                  <span className="zeit">
-                    {zeitpunkt(e.gesendet_am ?? e.empfangen_am ?? e.angelegt_am)}
-                  </span>
-                  {e.kanal === "whatsapp" && (
-                    <span className="marker" data-art="whatsapp">
-                      WhatsApp
+
+          <details className="angaben-mehr">
+            <summary>Warum diese Einordnung?</summary>
+            <p>{einordnungSatz(herkunftDaten)}</p>
+            {kopf.einordnung_fundstelle && (
+              <p className="protokoll">{kopf.einordnung_fundstelle}</p>
+            )}
+          </details>
+
+          {protokoll.length > 0 && (
+            <details className="angaben-mehr">
+              <summary>
+                <span>
+                  Änderungen <span className="ziffern zaehler">{protokoll.length}</span>
+                </span>
+              </summary>
+              <ol className="aenderungen">
+                {protokoll.map((z, i) => (
+                  <li key={i}>
+                    <span className="aenderung-was">
+                      {EREIGNIS_TEXT[z.ereignis] ?? z.ereignis}
+                      {z.details?.vorher !== undefined || z.details?.nachher !== undefined ? (
+                        <>
+                          {": "}
+                          {lesbar(z.details?.vorher)} → {lesbar(z.details?.nachher)}
+                        </>
+                      ) : null}
                     </span>
-                  )}
-                  {e.richtung === "aus" && e.verfasst_von === "agent" && (
-                    <span className="marker" data-art="agent">
-                      vorgeschrieben
+                    <span className="aenderung-wer">
+                      {z.details?.wer ?? "unbekannt"} · {zeitpunkt(z.zeitpunkt)}
                     </span>
-                  )}
-                </div>
-                <p className="eintrag-text">{e.koerper_text}</p>
-                {/* Nur lesen: Was empfangen oder gesendet wurde, bleibt in
-                    der Akte so stehen. Die Route weist das Entfernen auch
-                    ab -- hier steht erst gar kein Knopf. */}
-              <Anhaenge nachrichtId={e.id} aenderbar={false} />
-            </article>
-          ))}
-        </div>
-      )}
+                    {z.details?.begruendung && (
+                      <span className="aenderung-grund">{z.details.begruendung}</span>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </details>
+          )}
 
-      {darfSchreiben ? (
-        <VorgangSchalter
-          id={kopf.id}
-          status={kopf.status}
-          kategorie={kopf.kategorie}
-          heikel={kopf.heikel}
-        />
-      ) : (
-        <p className="hinweis" style={{ marginTop: "2rem" }}>
-          Dieser Zugang darf die Akte lesen. Status, Kategorie und die Sperre
-          für die Automatik ändert die Verwaltung.
-        </p>
-      )}
-
-      {/* --- Entscheidungen ------------------------------------------- */}
-      {protokoll.length > 0 && (
-        <section className="abschnitt">
-          <div className="titelzeile">
-            <h2 style={{ fontSize: "1rem" }}>Entscheidungen zu dieser Akte</h2>
-            <span className="zaehler ziffern">{protokoll.length}</span>
-          </div>
-          <div className="register">
-            {protokoll.map((z, i) => (
-              // Ein Protokolleintrag hat keine eigene Seite -- stumm statt
-              // scheinbar klickbar, wie die Mietzeitleiste.
-              <div className="posten" data-still="ja" key={i}>
-                <span className="nummer ziffern">
-                  {z.zeitpunkt.slice(2, 10)}
-                </span>
-                <span className="betreff">
-                  {EREIGNIS_TEXT[z.ereignis] ?? z.ereignis}
-                </span>
-                <span className="zeit">{zeitpunkt(z.zeitpunkt)}</span>
-                <span className="unterzeile">
-                  <span>
-                    {lesbar(z.details?.vorher)} → {lesbar(z.details?.nachher)}
-                  </span>
-                  <span>{z.details?.wer ?? "unbekannt"}</span>
-                  {z.details?.begruendung && (
-                    <span>{z.details.begruendung}</span>
-                  )}
-                </span>
-              </div>
-            ))}
-          </div>
-          <p className="erklaerung">
-            Jede Änderung an Status, Kategorie und „heikel“ steht hier mit
-            Vorher, Nachher und Namen. Was der Agent und der Versand
-            vermerken, steht im Protokoll derselben Tabelle und ist hier
-            bewusst nicht gemischt — diese Liste beantwortet eine Frage: Wer
-            hat an dieser Akte etwas entschieden.
-          </p>
-        </section>
-      )}
-
-      <div className="knopfreihe" style={{ marginTop: "2rem" }}>
-        <Link href="/vorgaenge" className="verweis">
-          Zurück zur Übersicht
-        </Link>
+          {!darfSchreiben && (
+            <p className="hinweis">
+              Dieser Zugang darf die Akte lesen. Status, Kategorie und die
+              Sperre ändert die Verwaltung.
+            </p>
+          )}
+        </aside>
       </div>
-    </>
+    </article>
   );
+}
+
+/** Die juengste eingegangene Nachricht -- fuer den Namen, wenn kein Kontakt da ist. */
+function letzteEingang<T extends { richtung: string }>(liste: T[]): T | null {
+  for (let i = liste.length - 1; i >= 0; i--) {
+    if (liste[i].richtung === "ein") return liste[i];
+  }
+  return null;
 }

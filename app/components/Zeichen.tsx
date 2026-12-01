@@ -223,6 +223,15 @@ export function ZeichenVerfassen() {
   );
 }
 
+/** Anhang: eine Bueroklammer, wie in Mail. */
+export function ZeichenKlammer() {
+  return (
+    <svg {...ZEICHEN}>
+      <path d="M17.5 11.25 11.6 17.15a4.25 4.25 0 0 1-6-6l6.6-6.6a2.85 2.85 0 0 1 4 4l-6.55 6.55a1.4 1.4 0 0 1-2-2l5.9-5.9" />
+    </svg>
+  );
+}
+
 /** Schliessen: ein Kreuz. */
 export function ZeichenSchliessen() {
   return (

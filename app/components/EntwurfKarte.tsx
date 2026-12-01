@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Herkunft, type HerkunftDaten, type WeisungAnzeige, type UebergangenAnzeige } from "@/components/Herkunft";
 import {
@@ -75,8 +75,23 @@ export function EntwurfKarte(p: Props) {
   const [laeuft, start] = useTransition();
   const [busy, setBusy] = useState(false);
   const [steuerung, setSteuerung] = useState<Steuerung | null>(null);
+  const feld = useRef<HTMLTextAreaElement>(null);
 
   const geaendert = text !== gespeichert;
+
+  /*
+    Das Textfeld waechst mit dem Text (01.12.2026). Vorher hatte es eine
+    feste Hoehe, und die Grussformel stand schon hinter dem Rand -- wer
+    gegenlas, sah den Schluss der Mail nicht, die er gleich sendet.
+    `field-sizing: content` (globals.css) kann das in Chrome allein; hier
+    fuer alle anderen Browser dasselbe von Hand.
+  */
+  useEffect(() => {
+    const f = feld.current;
+    if (!f) return;
+    f.style.height = "auto";
+    f.style.height = `${f.scrollHeight + 2}px`;
+  }, [text]);
 
   /**
    * Holt die Herkunft -- und setzt nichts.
@@ -178,24 +193,29 @@ export function EntwurfKarte(p: Props) {
             {p.vorgang.betreff}
           </a>
         )}
-        <span>An: {p.empfaenger.join(", ")}</span>
+        <span>An {p.empfaenger.join(", ")}</span>
         <span>{p.betreff}</span>
-        {p.verfasstVon === "agent" && (
-          <span className="marker" data-art="agent">
-            vorgeschrieben
-          </span>
-        )}
         {/* Die Quelle gehoert in den Kopf und nicht nur ins Aufklappbare:
             "vorgeschrieben" sagte bisher nicht, ob ein Textbaustein oder
             ein Sprachmodell geschrieben hat -- und das ist der
-            Unterschied, der beim Gegenlesen zaehlt. */}
-        {daten?.entwurf_quelle === "modell" && (
-          <span className="marker" data-art="info">
-            Sprachmodell
+            Unterschied, der beim Gegenlesen zaehlt.
+
+            Seit dem 01.12.2026 EINE Pille statt zwei ("vorgeschrieben"
+            und "Sprachmodell" sagten zur Haelfte dasselbe): Sie nennt die
+            Quelle, sobald sie bekannt ist, und bis dahin, dass der Text
+            nicht von Hand stammt. */}
+        {daten?.entwurf_quelle === "modell" ? (
+          <span className="marker" data-art="agent">
+            KI-Entwurf
           </span>
-        )}
-        {daten?.entwurf_quelle === "regel" && (
+        ) : daten?.entwurf_quelle === "regel" ? (
           <span className="marker">Textbaustein</span>
+        ) : (
+          p.verfasstVon === "agent" && (
+            <span className="marker" data-art="agent">
+              vorgeschrieben
+            </span>
+          )
         )}
         {steuerung && steuerung.fassungen.length > 1 && (
           <span className="marker ziffern">
@@ -215,6 +235,7 @@ export function EntwurfKarte(p: Props) {
       )}
 
       <textarea
+        ref={feld}
         value={text}
         onChange={(e) => setText(e.target.value)}
         spellCheck

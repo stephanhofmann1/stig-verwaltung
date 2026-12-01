@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
 import { angemeldeteSitzung } from "@/lib/anmeldung";
 import { one, tx } from "@/lib/db";
-import { HEIKLE_KATEGORIEN } from "@/lib/typen";
 import { bearbeiteVorgang } from "@/lib/agent";
-import { pruefeAenderung, type Ist, type Wunsch } from "@/lib/vorgangstatus";
+import {
+  entwurfNachziehbar,
+  pruefeAenderung,
+  type Ist,
+  type Wunsch,
+} from "@/lib/vorgangstatus";
 
 export const dynamic = "force-dynamic";
 
@@ -303,12 +307,11 @@ export async function PATCH(req: Request, { params }: Ctx) {
 /**
  * Der Steuerungsstand eines Vorgangs, fuer die Schalter in der Akte.
  *
- * Warum eine eigene Methode und kein Prop der Seite: Die Vorgangsakte
- * (app/vorgang/[id]/page.tsx) rendert den Schalter mit Status, Kategorie
- * und `heikel`. Die neuen Angaben -- woraus die Einordnung entstand, ob
- * ohne Antwort geschlossen wurde, ob ein Entwurf nachgezogen werden kann
- * -- holt der Schalter sich hier selbst. So bleibt die Seite unberuehrt
- * und zeigt trotzdem denselben Stand.
+ * Entstanden fuer den alten Schalter der Akte, der sich diesen Stand
+ * selbst holte. Seit dem 01.12.2026 laedt die Akte (app/vorgang/[id]/
+ * page.tsx) ihn auf dem Server mit, in einer Abfrage mit dem Rest der
+ * Seite. Das GET bleibt als Auskunft fuer andere Aufrufer -- und gibt
+ * weiterhin keine Korrespondenz heraus, nur den Steuerungsstand.
  */
 export async function GET(_req: Request, { params }: Ctx) {
   const { id } = await params;
@@ -363,16 +366,10 @@ export async function GET(_req: Request, { params }: Ctx) {
     return NextResponse.json({
       ok: true,
       ...v,
-      // Die Frage, die der Schalter stellt: Darf hier jetzt ein Entwurf
-      // nachgezogen werden? Sie wird hier beantwortet und nicht im
-      // Browser nachgebaut.
-      entwurf_nachziehbar:
-        v.heikel !== true &&
-        v.offene_entwuerfe === 0 &&
-        v.hat_eingang === true &&
-        v.kategorie !== "werbung" &&
-        !(HEIKLE_KATEGORIEN as string[]).includes(v.kategorie) &&
-        !(v.ohne_antwort_grund ?? "").trim(),
+      // Darf hier jetzt ein Entwurf nachgezogen werden? Die Regel steht
+      // in lib/vorgangstatus.ts, weil die Akte dieselbe Frage auf dem
+      // Server stellt -- eine Regel, zwei Fragende.
+      entwurf_nachziehbar: entwurfNachziehbar(v),
     });
   } catch (e) {
     console.error("[vorgang-get]", e);

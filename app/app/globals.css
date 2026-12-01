@@ -299,6 +299,7 @@
   --zeichen-fehler: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><path d='M8.6 3.1a1.6 1.6 0 0 1 2.8 0l6.4 11.4a1.6 1.6 0 0 1-1.4 2.4H3.6a1.6 1.6 0 0 1-1.4-2.4L8.6 3.1Z' fill='none' stroke='black' stroke-width='1.6' stroke-linejoin='round'/><path d='M10 7.4v4.2' stroke='black' stroke-width='1.7' stroke-linecap='round'/><circle cx='10' cy='14.2' r='1' fill='black'/></svg>");
   --zeichen-gut: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><circle cx='10' cy='10' r='8.25' fill='none' stroke='black' stroke-width='1.6'/><path d='m6.4 10.3 2.5 2.5 4.7-5.2' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/></svg>");
   --zeichen-auswahl: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='16' viewBox='0 0 10 16'><path d='M1.75 6.25 5 3l3.25 3.25M1.75 9.75 5 13l3.25-3.25' fill='none' stroke='%2386868B' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+  --zeichen-funken: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M10 4.5Q11 11 17.5 12Q11 13 10 19.5Q9 13 2.5 12Q9 11 10 4.5Z' fill='black'/><path d='M18.25 2.75Q18.6 5.15 21 5.5Q18.6 5.85 18.25 8.25Q17.9 5.85 15.5 5.5Q17.9 5.15 18.25 2.75Z' fill='black'/></svg>");
 }
 
 /* --- 4. Grundlagen ------------------------------------------------------- */
@@ -2918,3 +2919,796 @@ body:has(.blatt[open]) { overflow: hidden; }
 @media (max-width: 40rem) {
   body:has(.assistent[data-offen="ja"]) { overflow: hidden; }
 }
+
+/* --- 18. Die Vorgangsakte (01.12.2026) ---------------------------------------
+   Wie eine Konversation in Apple Mail, mit den Angaben rechts wie im
+   Informationsfenster des Finders:
+
+     Kopf      Zurueck, Titel mit Statusschalter, eine Zeile Angaben und
+               der Satz, der sagt, was dran ist (lib/vorgangslage.ts).
+     links     Zu entscheiden (der Entwurf), darunter der Verlauf.
+     rechts    Kontakt, Objekt, Kategorie, Frist, KI-Entwuerfe -- und
+               eingeklappt: warum diese Einordnung, was geaendert wurde.
+
+   Zwei Spalten, sobald die Akte selbst breit genug ist (Containerabfrage,
+   nicht Fensterbreite: Mit Seitenleiste ist das Fenster breit und die
+   Akte trotzdem schmal). Darunter steht alles untereinander, die Angaben
+   nach dem Verlauf. */
+
+.akte { container: akte / inline-size; }
+
+/* Der Kopf -- die Klassen akte-kopf und akte-meta tragen auch Objekt,
+   Einheit und Mietverhaeltnis. Was hier steht, gilt nur in der Akte. */
+.akte .akte-kopf {
+  gap: 0;
+  padding: var(--abstand-5) 0 var(--abstand-5);
+}
+
+.zurueck {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  width: fit-content;
+  margin: 0 0 var(--abstand-3) -0.125rem;
+  color: var(--akzent);
+  font-size: var(--t-grund);
+  text-decoration: none;
+}
+.zurueck::before {
+  content: "";
+  width: 0.5625rem;
+  height: 0.875rem;
+  background: currentColor;
+  -webkit-mask: var(--zeichen-pfeil) center / contain no-repeat;
+  mask: var(--zeichen-pfeil) center / contain no-repeat;
+  transform: rotate(180deg);
+}
+.zurueck:hover { text-decoration: underline; text-underline-offset: 0.15em; }
+
+.akte-titel {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--abstand-3) var(--abstand-6);
+}
+.akte-titel h1 {
+  flex: 1 1 20rem;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--t-seite);
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+.akte-titel > .schild { margin-top: 0.625rem; }
+
+.akte .akte-meta {
+  margin: var(--abstand-2) 0 0;
+  gap: 0.375rem 0.5rem;
+  font-size: var(--t-grund);
+}
+/* Ein leiser Mittelpunkt zwischen den Angaben -- HINTER der Angabe,
+   nicht davor: Bricht die Zeile um, beginnt die naechste sonst mit
+   einem Punkt. Vor den Pillen steht keiner. */
+.akte .akte-meta > span:not(.marker) { overflow-wrap: anywhere; }
+.akte .akte-meta > span:not(.marker):has(+ span:not(.marker))::after {
+  content: "·";
+  margin-left: 0.5rem;
+  color: var(--fg-still);
+}
+.akte .akte-meta > .marker { margin-left: 0.25rem; }
+
+/* Die Lage: ein Satz in einem leisen Band, wie der Hinweis ueber einer
+   Mail in Apple Mail. Die Farbe traegt nur der Punkt. */
+.lage {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.125rem 0.5rem;
+  margin: var(--abstand-4) 0 0;
+  padding: 0.6875rem 1rem 0.6875rem 2.25rem;
+  border-radius: var(--radius-m);
+  background: var(--flaeche-ruhig);
+  font-size: var(--t-grund);
+  line-height: var(--zh-grund);
+  color: var(--fg-leise);
+}
+.lage::before {
+  content: "";
+  position: absolute;
+  left: 1rem;
+  top: 1.125rem;
+  width: 0.5625rem;
+  height: 0.5625rem;
+  border-radius: 50%;
+  background: var(--fg-still);
+}
+.lage strong { color: var(--fg); font-weight: var(--g-kopf); }
+.lage[data-art="entscheiden"] { background: var(--akzent-flaeche); }
+.lage[data-art="entscheiden"]::before { background: var(--akzent); }
+.lage[data-art="handeln"] { background: var(--warn-flaeche); }
+.lage[data-art="handeln"]::before { background: var(--warn); }
+.lage[data-art="erledigt"]::before { background: var(--gut); }
+.lage[data-art="warten"]::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--fg-still);
+}
+
+/* Der Status: ein Segmentschalter wie in macOS. */
+.statuswahl {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.375rem;
+  padding-top: 0.3125rem;
+}
+.segmente {
+  display: inline-flex;
+  gap: 0.125rem;
+  padding: 0.125rem;
+  border-radius: 9px;
+  background: var(--knopf-still);
+}
+.segmente button {
+  min-height: 1.875rem;
+  padding: 0.25rem 0.9375rem;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--fg);
+  font-size: var(--t-klein);
+  font-weight: 500;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+}
+.segmente button:hover { background: var(--knopf-still); }
+.segmente button:active { transform: none; }
+.segmente button[data-aktiv="ja"],
+.segmente button[data-aktiv="ja"]:hover {
+  background: var(--segment-aktiv);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.12);
+  cursor: default;
+}
+.segmente button[data-aktiv="ja"][data-ziel="erledigt"] { color: var(--gut); }
+.segmente button:disabled { opacity: 1; }
+.segmente button:disabled:not([data-aktiv]) { color: var(--fg-still); }
+.segmente button:disabled:hover:not([data-aktiv]) { background: transparent; }
+
+/* --- Die zwei Spalten --------------------------------------------------- */
+
+.akte-raster {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--abstand-7);
+  padding-top: var(--abstand-6);
+}
+@container akte (min-width: 52rem) {
+  .akte-raster {
+    grid-template-columns: minmax(0, 1fr) 16.5rem;
+    gap: 3.5rem;
+  }
+  .akte-seite {
+    position: sticky;
+    top: calc(var(--klebe-oben) + var(--abstand-5));
+    align-self: start;
+  }
+}
+
+.akte-abschnitt + .akte-abschnitt,
+.nachziehen + .akte-abschnitt { margin-top: var(--abstand-7); }
+.akte-abschnitt-kopf {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--abstand-3);
+  margin-bottom: var(--abstand-2);
+}
+.akte-abschnitt-kopf h2 {
+  margin: 0;
+  font-size: var(--t-lese);
+  font-weight: var(--g-kopf);
+  letter-spacing: var(--lw-kopf);
+}
+.akte .entwurf { margin-top: var(--abstand-2); }
+.akte .leer { margin: 0; }
+
+/* --- Der Verlauf ----------------------------------------------------------
+   Zugeklappt eine Zeile wie in der Mailliste, aufgeklappt die Mail. Der
+   Kreis traegt die Initialen; unsere eigenen Nachrichten sind blau. */
+
+.faden { border-top: 1px solid var(--linie); }
+
+.nachricht { border-bottom: 1px solid var(--linie); }
+.nachricht > summary {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  gap: 0 0.75rem;
+  align-items: start;
+  margin: 0 -0.625rem;
+  padding: 0.8125rem 0.625rem;
+  border-radius: 10px;
+  list-style: none;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+.nachricht > summary::-webkit-details-marker { display: none; }
+.nachricht > summary::before { content: none; }
+.nachricht > summary:hover { background: var(--flaeche-ruhig); }
+.nachricht[open] > summary { padding-bottom: 0.5rem; }
+.nachricht[open] > summary:hover { background: transparent; }
+
+.absenderkreis {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #A9A9AE 0%, #8E8E93 100%);
+  color: #FFFFFF;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+.nachricht[data-richtung="aus"] .absenderkreis {
+  background: linear-gradient(180deg, #4FA3FF 0%, #0071E3 100%);
+}
+
+.nachricht-zeile {
+  display: grid;
+  grid-template-columns: minmax(0, auto) 1fr auto;
+  align-items: baseline;
+  gap: 0 0.5rem;
+  min-width: 0;
+}
+.nachricht-zeile .absender {
+  font-size: var(--t-grund);
+  font-weight: var(--g-kopf);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nachricht-zeichen {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+}
+.nachricht-zeile .zeit { font-size: var(--t-klein); }
+.nachricht-vorschau {
+  grid-column: 1 / -1;
+  margin-top: 0.125rem;
+  color: var(--fg-leise);
+  font-size: var(--t-klein);
+  line-height: var(--zh-klein);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nachricht[open] .nachricht-vorschau { display: none; }
+.nachricht-an {
+  display: none;
+  grid-column: 1 / -1;
+  margin-top: 0.0625rem;
+  color: var(--fg-still);
+  font-size: var(--t-klein);
+  overflow-wrap: anywhere;
+}
+.nachricht[open] .nachricht-an { display: block; }
+
+.klammer {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.0625rem;
+  color: var(--fg-still);
+  font-size: var(--t-klein);
+}
+.klammer .navi-zeichen,
+.anhang-namen .navi-zeichen {
+  width: 0.875rem;
+  height: 0.875rem;
+  color: currentColor;
+}
+
+.nachricht-koerper {
+  padding: 0 0 var(--abstand-5) 3rem;
+}
+.nachricht .eintrag-text {
+  max-width: 68ch;
+  font-size: var(--t-grund);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+/* Signatur und Zitat: eine kleine graue Pille zum Aufklappen. */
+.mailteil { margin-top: var(--abstand-3); }
+.mailteil > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.125rem 0.625rem 0.125rem 0.5rem;
+  border-radius: var(--radius-rund);
+  background: var(--knopf-still);
+  color: var(--fg-leise);
+  font-size: var(--t-klein);
+  font-weight: 500;
+  list-style: none;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.mailteil > summary::-webkit-details-marker { display: none; }
+.mailteil > summary::before {
+  content: "";
+  margin: 0;
+  opacity: 1;
+  width: 0.5rem;
+  height: 0.5rem;
+  background: currentColor;
+  -webkit-mask: var(--zeichen-pfeil) center / contain no-repeat;
+  mask: var(--zeichen-pfeil) center / contain no-repeat;
+  transition: transform 0.2s ease;
+}
+.mailteil > summary:hover { background: var(--knopf-still-ueber); color: var(--fg); }
+.mailteil[open] > summary::before { transform: rotate(90deg); }
+.mailteil > .eintrag-text {
+  margin-top: var(--abstand-3);
+  padding-left: var(--abstand-4);
+  border-left: 2px solid var(--linie-stark);
+  color: var(--fg-leise);
+  font-size: var(--t-klein);
+  line-height: 1.55;
+}
+
+.anhang-namen {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: var(--abstand-3) 0 0;
+  color: var(--fg-leise);
+  font-size: var(--t-klein);
+}
+.nachricht .anhaenge { margin-top: var(--abstand-4); }
+
+@container akte (max-width: 34rem) {
+  .nachricht-koerper { padding-left: 0; }
+}
+
+/* Entwurf nachziehen: eine Zeile, kein Kasten. */
+.nachziehen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.875rem;
+}
+.nachziehen > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+}
+.nachziehen .navi-zeichen { width: 1rem; height: 1rem; color: currentColor; }
+.nachziehen .steuer-meldung { flex-basis: 100%; }
+
+/* --- Die Angaben rechts -------------------------------------------------- */
+
+.angaben { margin: 0; }
+.angaben > div {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  gap: 0.125rem 0.75rem;
+  padding: 0.6875rem 0;
+  border-bottom: 1px solid var(--linie);
+}
+.angaben > div:first-child { border-top: 1px solid var(--linie); }
+.angaben dt {
+  padding-top: 0.125rem;
+  color: var(--fg-leise);
+  font-size: var(--t-klein);
+}
+.angaben dd {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+  margin: 0;
+}
+.angabe-wert { color: var(--fg); font-size: var(--t-grund); }
+.angabe-zusatz { color: var(--fg-leise); font-size: var(--t-klein); overflow-wrap: anywhere; }
+.angabe-leer { color: var(--fg-still); font-size: var(--t-grund); }
+a.angabe-wert,
+a.angabe-zusatz { color: var(--akzent); text-decoration: none; width: fit-content; }
+a.angabe-wert:hover,
+a.angabe-zusatz:hover { text-decoration: underline; text-underline-offset: 0.15em; }
+
+/* In der schmalen Spalte rechts steht die Bezeichnung ueber dem Wert. */
+@container akte (min-width: 52rem) {
+  .angaben > div { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Eine Auswahl, die wie Text aussieht -- wie die Aufklappknoepfe in
+   macOS: erst beim Ueberfahren eine Flaeche. */
+.aufklappwahl { margin: 0; }
+.aufklappwahl select {
+  width: auto;
+  min-height: 0;
+  margin: -0.1875rem 0 -0.1875rem -0.5rem;
+  padding: 0.1875rem 1.5rem 0.1875rem 0.5rem;
+  border: 0;
+  border-radius: 7px;
+  background-color: transparent;
+  background-position: right 0.4375rem center;
+  color: var(--fg);
+  font-size: var(--t-grund);
+  box-shadow: none;
+}
+.aufklappwahl select:hover { background-color: var(--knopf-still); }
+.aufklappwahl select:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--akzent) 22%, transparent); }
+
+.steuer { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.steuer > .textknopf { align-self: flex-start; text-align: left; }
+.steuer-zeile {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: var(--fg);
+  font-size: var(--t-grund);
+}
+.steuer-zeile .punkt { vertical-align: 0.0625rem; }
+
+.textknopf,
+.textknopf:hover {
+  min-height: 0;
+  padding: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--akzent);
+  font-size: var(--t-klein);
+  font-weight: 500;
+}
+.textknopf:hover { text-decoration: underline; text-underline-offset: 0.15em; }
+.textknopf:active { transform: none; }
+.textknopf:disabled,
+.textknopf:disabled:hover { background: transparent; text-decoration: none; }
+
+.steuer-schritt {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.375rem;
+}
+.steuer-schritt input { width: 100%; font-size: var(--t-klein); min-height: 2rem; }
+.steuer-schritt .hinweis { margin: 0; }
+.steuer-schritt .knopfreihe { margin-top: 0; }
+.steuer-schritt .knopfreihe button {
+  min-height: 1.875rem;
+  padding: 0.25rem 0.875rem;
+  font-size: var(--t-klein);
+}
+.steuer-meldung { margin: 0.25rem 0 0; }
+.statuswahl .steuer-meldung { text-align: right; max-width: 18rem; }
+
+.angaben-aktion {
+  padding: 0.6875rem 0;
+  border-bottom: 1px solid var(--linie);
+}
+
+.angaben-mehr {
+  padding: 0.6875rem 0;
+  border-bottom: 1px solid var(--linie);
+  color: var(--fg-leise);
+  font-size: var(--t-klein);
+  line-height: var(--zh-klein);
+}
+.angaben-mehr > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: var(--fg);
+  font-size: var(--t-grund);
+  list-style: none;
+  cursor: pointer;
+}
+.angaben-mehr > summary::-webkit-details-marker { display: none; }
+.angaben-mehr > summary::before { content: none; }
+.angaben-mehr > summary::after {
+  content: "";
+  flex: none;
+  width: 0.5625rem;
+  height: 0.5625rem;
+  background: var(--fg-still);
+  -webkit-mask: var(--zeichen-pfeil) center / contain no-repeat;
+  mask: var(--zeichen-pfeil) center / contain no-repeat;
+  transition: transform 0.2s ease;
+}
+.angaben-mehr[open] > summary::after { transform: rotate(90deg); }
+.angaben-mehr > p { margin: var(--abstand-2) 0 0; }
+.angaben-mehr > .protokoll { max-height: 10rem; }
+.akte-seite > .hinweis { margin-top: var(--abstand-4); }
+
+.aenderungen {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: var(--abstand-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.aenderungen li { display: flex; flex-direction: column; gap: 0.0625rem; }
+.aenderung-was { color: var(--fg); }
+.aenderung-wer { color: var(--fg-still); }
+.aenderung-grund { color: var(--fg-leise); }
+
+/* Nur fuer Bildschirmleser: unsichtbar, aber vorgelesen. */
+.unsichtbar {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Telefon: der Statusschalter steht unter dem Titel, ueber die Breite. */
+@media (max-width: 40rem) {
+  .akte-titel h1 { font-size: 1.75rem; }
+  .statuswahl { align-items: stretch; width: 100%; padding-top: 0; }
+  .segmente { display: flex; }
+  .segmente button { flex: 1 1 0; }
+  .statuswahl .steuer-meldung { text-align: left; max-width: none; }
+  .angaben > div { grid-template-columns: 7rem minmax(0, 1fr); }
+}
+
+/* --- 18b. Der Entwurf, kompakt (01.12.2026) ----------------------------------
+   Gilt in der Akte und in der Freigabe im Cockpit -- es ist dieselbe Karte.
+   Das Textfeld waechst mit dem Text, die Anweisung an die KI ist eine
+   Zeile wie die Eingabe in Nachrichten, Anhaenge ein stiller Knopf. */
+
+.entwurf textarea {
+  min-height: 7.5rem;
+  field-sizing: content;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+/* Die Notiz der KI: eine leise Zeile, kein blauer Kasten. */
+.entwurf-notiz {
+  position: relative;
+  padding: 0 0 0 1.375rem;
+  background: transparent;
+  color: var(--fg-leise);
+  border-radius: 0;
+}
+.entwurf-notiz::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.125rem;
+  width: 0.9375rem;
+  height: 0.9375rem;
+  background: var(--akzent);
+  -webkit-mask: var(--zeichen-funken) center / contain no-repeat;
+  mask: var(--zeichen-funken) center / contain no-repeat;
+}
+
+.anweisung {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 1rem;
+  margin-top: var(--abstand-3);
+}
+.anweisung > * { margin-top: 0; margin-bottom: 0; }
+.anweisung-zeile {
+  flex: 1 1 100%;
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  padding: 0.25rem 0.25rem 0.25rem 0.75rem;
+  border: 1px solid var(--feldrand);
+  border-radius: 1.25rem;
+  background: var(--feld-flaeche);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.anweisung-zeile:focus-within {
+  border-color: var(--akzent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--akzent) 22%, transparent);
+}
+.anweisung-zeile > .navi-zeichen {
+  align-self: center;
+  width: 1rem;
+  height: 1rem;
+  color: var(--akzent);
+}
+.anweisung-zeile textarea,
+.anweisung-zeile textarea:hover,
+.anweisung-zeile textarea:focus {
+  flex: 1 1 auto;
+  min-height: 2rem;
+  max-height: 9rem;
+  padding: 0.3125rem 0.25rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--t-klein);
+  line-height: 1.45;
+  resize: none;
+  field-sizing: content;
+}
+.anweisung-zeile button {
+  flex: none;
+  min-height: 2rem;
+  padding: 0.25rem 0.875rem;
+  font-size: var(--t-klein);
+}
+.anweisung > .knopfreihe { flex-basis: 100%; margin-top: 0.375rem; }
+.anweisung > p.erklaerung { margin-top: 0.4375rem; }
+.anweisung > details.erklaerung { margin-top: 0.4375rem; }
+.anweisung > details.erklaerung[open] { flex-basis: 100%; }
+
+/* Anhaenge am Entwurf: ohne Linie, und der Dateiknopf als stille Pille. */
+.entwurf .anhaenge {
+  margin-top: var(--abstand-3);
+  padding-top: 0;
+  border-top: 0;
+}
+.anhaenge-feld {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: var(--abstand-2) 0 0;
+  padding: 0.3125rem 0.75rem 0.3125rem 0.625rem;
+  border-radius: var(--radius-rund);
+  background: var(--knopf-still);
+  color: var(--fg);
+  font-size: var(--t-klein);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.anhaenge-feld:hover { background: var(--knopf-still-ueber); }
+.anhaenge-feld:focus-within { box-shadow: 0 0 0 3px color-mix(in srgb, var(--akzent) 30%, transparent); }
+.anhaenge-feld[data-busy="ja"] { opacity: 0.6; cursor: default; }
+.anhaenge-feld .navi-zeichen { width: 0.9375rem; height: 0.9375rem; color: var(--fg-leise); }
+
+/* Im Verlauf: die Anhaenge als Reihe kleiner Pillen wie in Mail. Die
+   Groesse "in der Mail" zaehlt nur beim Senden, hier nicht. */
+.nachricht .anhaenge { border-top: 0; padding-top: 0; }
+.nachricht .anhaenge-kopf { display: none; }
+.nachricht .anhaenge-liste {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  background: transparent;
+  border-radius: 0;
+  overflow: visible;
+}
+.nachricht .anhaenge-liste li,
+.nachricht .anhaenge-liste li + li {
+  gap: 0.5rem;
+  padding: 0.375rem 0.75rem;
+  border: 1px solid var(--linie);
+  border-radius: var(--radius-m);
+  background: var(--flaeche-ruhig);
+  font-size: var(--t-klein);
+}
+
+/* --- 18c. Die Liste der Vorgaenge (01.12.2026) -------------------------------
+   Gruppen in der Reihenfolge der Arbeit, je Zeile wie in Mail: Kreis,
+   Betreff und Zeit, darunter der Anfang der letzten Nachricht, ganz
+   unten Ort und Kategorie mit den Pillen, die etwas verlangen. */
+
+.vorgangsgruppe { margin: 0 0 var(--abstand-6); }
+.vorgangsgruppe h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0 0 var(--abstand-2);
+  font-size: var(--t-lese);
+  font-weight: var(--g-kopf);
+  letter-spacing: var(--lw-kopf);
+}
+.vorgangsgruppe h2 .zaehler { font-size: var(--t-grund); font-weight: 400; }
+details.vorgangsgruppe > summary { display: block; width: fit-content; }
+details.vorgangsgruppe > summary::before { content: none; }
+details.vorgangsgruppe > summary h2::after {
+  content: "";
+  align-self: center;
+  width: 0.5625rem;
+  height: 0.5625rem;
+  background: var(--fg-still);
+  -webkit-mask: var(--zeichen-pfeil) center / contain no-repeat;
+  mask: var(--zeichen-pfeil) center / contain no-repeat;
+  transition: transform 0.2s ease;
+}
+details.vorgangsgruppe[open] > summary h2::after { transform: rotate(90deg); }
+
+.vorgangsliste {
+  display: flex;
+  flex-direction: column;
+  margin: 0 -0.625rem;
+}
+
+.vorgangszeile {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr) auto;
+  column-gap: 0.75rem;
+  row-gap: 0.0625rem;
+  align-items: baseline;
+  padding: 0.75rem 0.625rem;
+  border-radius: 10px;
+  color: inherit;
+  text-decoration: none;
+  transition: background-color 0.12s ease;
+}
+.vorgangszeile::after {
+  content: "";
+  position: absolute;
+  left: calc(0.625rem + 2.25rem + 0.75rem);
+  right: 0.625rem;
+  bottom: 0;
+  height: 1px;
+  background: var(--linie);
+}
+.vorgangsliste > .vorgangszeile:last-child::after { display: none; }
+.vorgangszeile:hover { background: var(--flaeche-ruhig); }
+.vorgangszeile:hover::after,
+.vorgangszeile:has(+ .vorgangszeile:hover)::after { opacity: 0; }
+
+.vorgangszeile > .absenderkreis {
+  grid-row: 1 / span 3;
+  align-self: start;
+  margin-top: 0.0625rem;
+}
+.vorgangszeile-titel {
+  min-width: 0;
+  font-weight: var(--g-kopf);
+  letter-spacing: var(--lw-kopf);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vorgangszeile > .zeit { font-size: var(--t-klein); }
+.vorgangszeile-text {
+  grid-column: 2 / -1;
+  min-width: 0;
+  color: var(--fg-leise);
+  font-size: var(--t-klein);
+  line-height: var(--zh-klein);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.vorgangszeile-wer { color: var(--fg); font-weight: 500; }
+.vorgangszeile-fuss {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  margin-top: 0.3125rem;
+  color: var(--fg-still);
+  font-size: var(--t-klein);
+}
+.vorgangszeile-fuss > span:not(.marker):has(+ span:not(.marker))::after {
+  content: "·";
+  margin-left: 0.5rem;
+}
+
+/* Erledigt: leiser, die Arbeit ist getan. */
+.vorgangszeile[data-status="erledigt"] .vorgangszeile-titel { font-weight: 500; color: var(--fg-leise); }
+.vorgangszeile[data-status="erledigt"] > .absenderkreis { opacity: 0.55; }
+
+.liste-ruhe {
+  margin: var(--abstand-4) 0 var(--abstand-6);
+  color: var(--fg-leise);
+  font-size: var(--t-grund);
+}
+.titelzeile + .vorgangsgruppe,
+.titelzeile + .liste-ruhe { margin-top: var(--abstand-3); }
