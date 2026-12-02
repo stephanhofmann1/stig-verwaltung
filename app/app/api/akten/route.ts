@@ -12,6 +12,7 @@ import {
   pruefeAktendatei,
   sucheInAkten,
 } from "@/lib/akten";
+import { leseAngabe } from "@/lib/akten-angabe";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,10 @@ export const dynamic = "force-dynamic";
  * Beim Ordner-Upload schickt der Browser je Datei ihren relativen Pfad
  * mit ("Gewerbe/Vertrag.pdf"). Daraus wird der Ordner in den Akten; die
  * Datei selbst liegt wie jede andere unter ihrem Hash.
+ *
+ * Beim Import mit Sortierplan (lib/sortierplan.ts) kommt je Datei statt
+ * des Pfads eine "angabe" mit: Zielordner, Bezeichnung, Art und Datum.
+ * Dann zählt der Zielordner aus der Angabe, nicht der Pfad in iCloud.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -75,6 +80,7 @@ export async function POST(req: Request) {
 
   const dateien = form.getAll("datei").filter((d): d is File => d instanceof File);
   const pfade = form.getAll("pfad").map((p) => String(p));
+  const angaben = form.getAll("angabe").map((a) => leseAngabe(a));
   if (dateien.length === 0) return NextResponse.json({ fehler: "Keine Datei erhalten." }, { status: 400 });
   if (dateien.length > 50) {
     return NextResponse.json({ fehler: "Höchstens 50 Dateien je Schritt." }, { status: 413 });
@@ -94,11 +100,15 @@ export async function POST(req: Request) {
       ergebnisse.push({ name: relativ, ok: false, fehler: p.fehler });
       continue;
     }
-    const ordner = ordnerAusRelativpfad(ziel, relativ);
+    const angabe = angaben[i] ?? null;
+    const ordner = angabe ? angabe.ordner : ordnerAusRelativpfad(ziel, relativ);
     try {
       const r = await legeInAkten({
         objekt_id: bereich === "allgemein" ? null : bereich,
         ordner,
+        art: angabe?.art ?? undefined,
+        bezeichnung: angabe?.bezeichnung ?? null,
+        dokumentdatum: angabe?.datum ?? null,
         dateiname: d.name,
         inhalt,
         mime: p.mime,

@@ -32,7 +32,10 @@ export default async function AktenSeite({
     <>
       <div className="titelzeile">
         <h1>Akten</h1>
-        <a className="verweis" href="/posteingang">Posteingang</a>
+        <span className="knopfreihe">
+          {sitzung.rolle === "verwalter" && <a className="verweis" href="/akten/import">Import mit Sortierplan</a>}
+          <a className="verweis" href="/posteingang">Posteingang</a>
+        </span>
       </div>
       <Akten
         objekte={objekte.map((o) => ({ id: o.id, name: o.name }))}

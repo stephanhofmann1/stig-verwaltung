@@ -3965,3 +3965,10 @@ a.posten.ohne-nummer { color: var(--fg); text-decoration: none; }
   color: var(--fg);
   font-size: var(--t-klein);
 }
+
+/* Import mit Sortierplan (components/AktenImport.tsx) */
+.import-sortierplan { display: grid; gap: 16px; max-width: 760px; }
+.import-sortierplan textarea { font-family: ui-monospace, monospace; font-size: 12px; }
+.import-zahlen, .import-fehler { margin: 8px 0 0; padding-left: 18px; }
+.import-fehler { font-size: 13px; color: var(--text-2, inherit); }
+.import-sortierplan progress { display: block; width: 100%; margin-top: 6px; }
