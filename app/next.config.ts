@@ -42,6 +42,15 @@ const nextConfig: NextConfig = {
   // Agenten erhalten hat.
   experimental: {
     agentUpgrade: "security",
+    // Der Proxy (proxy.ts) liest jede Anfrage mit. Dafuer puffert
+    // Next.js den Inhalt -- standardmaessig nur bis 10 MB. Was darueber
+    // liegt, wird abgeschnitten, ohne dass der Client einen Fehler
+    // sieht; die Route bekommt dann ein halbes Formular und antwortet
+    // mit 500. So sind am 06.12.2026 beim Akten-Import alle 13 Dateien
+    // ueber 10 MB gescheitert (Kreditvertraege, Grundbuch, Dossiers).
+    // Die Akten nehmen bis 40 MB an (AKTEN_GRENZE_BYTES); 45 MB lassen
+    // Platz fuer die uebrigen Formularfelder.
+    proxyClientMaxBodySize: "45mb",
   },
   turbopack: {
     rules: {

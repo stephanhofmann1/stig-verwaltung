@@ -88,3 +88,18 @@ describe("Angabe je Datei (Server)", () => {
     assert.doesNotMatch(seite, /localStorage|fetch\("\/api\/sortierplan/);
   });
 });
+
+describe("Große Dateien kommen durch den Proxy", () => {
+  // Next.js puffert für proxy.ts nur bis zur eingestellten Grenze und
+  // schneidet den Rest stillschweigend ab. Liegt sie unter der
+  // Akten-Grenze, scheitert jede größere Datei mit 500.
+  test("proxyClientMaxBodySize liegt über der Akten-Grenze", () => {
+    const konfig = ohneKommentare(readFileSync(new URL("../next.config.ts", import.meta.url), "utf8"));
+    const m = konfig.match(/proxyClientMaxBodySize:\s*"(\d+)mb"/);
+    assert.ok(m, "proxyClientMaxBodySize fehlt in next.config.ts");
+    const akten = readFileSync(new URL("../lib/akten.ts", import.meta.url), "utf8");
+    const g = akten.match(/AKTEN_GRENZE_BYTES\s*=\s*(\d+)\s*\*\s*1024\s*\*\s*1024/);
+    assert.ok(g);
+    assert.ok(Number(m[1]) > Number(g[1]), `${m[1]} MB müssen über ${g[1]} MB liegen`);
+  });
+});
