@@ -50,8 +50,9 @@ export async function POST(req: Request) {
     );
   }
 
-  // Nur Eingänge, und nur solche ohne Mietzuordnung: Was einer Sollstellung
-  // zugeordnet ist, ist Miete und kann nicht zugleich Kaution sein.
+  // Nur Eingänge, die nicht schon vollständig einer Miete zugeordnet sind.
+  // Ist ein Teil zugeordnet ("Miete und Kaution" in einer Überweisung),
+  // gilt die Einordnung für den nicht zugeordneten Rest.
   const r = await query<{ id: string }>(
     `UPDATE buchung b
         SET einnahme_art = $2,
@@ -61,14 +62,15 @@ export async function POST(req: Request) {
                                  THEN $5 ELSE b.beleg_vermerk END
       WHERE b.id = $1
         AND b.betrag > 0
-        AND NOT EXISTS (SELECT 1 FROM zuordnung z WHERE z.buchung_id = b.id)
+        AND b.betrag > COALESCE(
+              (SELECT sum(z.betrag) FROM zuordnung z WHERE z.buchung_id = b.id), 0)
       RETURNING b.id`,
     [b.buchung_id, b.art, vermerk, belegfrei(b.art),
      `${EINNAHME_ARTEN[b.art]}: ${vermerk}`],
   );
   if (r.length === 0) {
     return NextResponse.json(
-      { fehler: "Kein Eingang ohne Mietzuordnung mit dieser Kennung." },
+      { fehler: "Kein Eingang mit offenem Rest unter dieser Kennung." },
       { status: 409 },
     );
   }
