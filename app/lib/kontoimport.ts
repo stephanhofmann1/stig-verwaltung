@@ -116,16 +116,36 @@ export function parseBetrag(roh: string): number | null {
   return Number.isFinite(z) ? z : null;
 }
 
+/**
+ * Setzt ein Datum zusammen und prüft es.
+ *
+ * Banken rechnen Zinsen nach der 30/360-Methode und schreiben das auch so
+ * in die Wertstellung: Der Quartalsabschluss der Volksbank Bühl trägt
+ * Valuta "30.02.2025". Das ist kein Tippfehler, sondern Konvention -- aber
+ * kein Kalendertag, und Postgres lehnt es ab. Weil der Import alle Zeilen
+ * in einer Transaktion schreibt, ließ eine einzige solche Zeile den ganzen
+ * Auszug scheitern (am 07.12.2026: 118 Buchungen, Fehler 500, nichts
+ * gespeichert). Ein Tag jenseits des Monatsendes wird deshalb auf den
+ * Monatsletzten gesetzt; ein Monat oder Tag außerhalb jedes Bereichs
+ * bleibt unlesbar.
+ */
+function isoDatum(jahr: number, monat: number, tag: number): string | null {
+  if (monat < 1 || monat > 12 || tag < 1 || tag > 31) return null;
+  const letzter = new Date(Date.UTC(jahr, monat, 0)).getUTCDate();
+  const t = Math.min(tag, letzter);
+  return `${jahr}-${String(monat).padStart(2, "0")}-${String(t).padStart(2, "0")}`;
+}
+
 /** "31.10.2026", "2026-10-31", "31.10.26" → ISO-Datum. */
 export function parseDatum(roh: string): string | null {
   const s = roh.trim().replace(/"/g, "");
   if (!s) return null;
   let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  if (m) return isoDatum(Number(m[1]), Number(m[2]), Number(m[3]));
   m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})/);
   if (m) {
     const jahr = m[3].length === 2 ? `20${m[3]}` : m[3];
-    return `${jahr}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+    return isoDatum(Number(jahr), Number(m[2]), Number(m[1]));
   }
   return null;
 }
