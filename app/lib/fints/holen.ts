@@ -5,6 +5,7 @@ import { alsBuchungen, bankMeldung, sollStilllegen, waehleTanVerfahren,
          wegenGeraetebezeichnung, hinweisGeraet,
          type AbrufErgebnis, type TanVerfahren, type ZugangsDaten,
          type FintsUmsatz } from "./abruf";
+import { streicheDubletten } from "../dubletten";
 
 /**
  * Holt die Umsätze eines FinTS-Zugangs und legt sie als Buchungen ab.
@@ -319,6 +320,10 @@ export async function vermerke(
       if (r.rowCount && r.rowCount > 0) neu++;
       else bekannt++;
     }
+    // Schon einmal anders geliefert (CSV statt FinTS oder umgekehrt)?
+    const doppelt = await streicheDubletten(c);
+    neu -= doppelt;
+    bekannt += doppelt;
     // Erst jetzt fortschreiben -- und auf `bis`, nicht auf heute.
     await c.query(
       `UPDATE fints_zugang

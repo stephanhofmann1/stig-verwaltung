@@ -119,6 +119,7 @@ export async function offeneBuchungen(): Promise<OffeneBuchung[]> {
       FROM buchung b
       JOIN konto k ON k.id = b.konto_id
      WHERE b.betrag > 0
+       AND b.einnahme_art IS NULL
        AND b.betrag > COALESCE(
              (SELECT sum(z.betrag) FROM zuordnung z WHERE z.buchung_id = b.id), 0)
      ORDER BY b.buchungstag ASC

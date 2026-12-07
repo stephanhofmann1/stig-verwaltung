@@ -9,6 +9,7 @@ import { alsBuchungen, bankMeldung, waehleTanVerfahren,
          type FintsUmsatz } from "./abruf";
 import { merke, hole as holeSitzung, vergiss } from "./sitzungen";
 import type { RohBuchung } from "../kontoimport";
+import { streicheDubletten } from "../dubletten";
 
 /**
  * Der Abruf mit einem Menschen davor.
@@ -81,6 +82,10 @@ async function uebernimm(
       if (r.rowCount && r.rowCount > 0) neu++;
       else bekannt++;
     }
+    // Schon einmal anders geliefert (CSV statt FinTS oder umgekehrt)?
+    const doppelt = await streicheDubletten(c);
+    neu -= doppelt;
+    bekannt += doppelt;
     await c.query(
       `UPDATE fints_zugang
           SET letzter_abruf = $2, letzter_erfolg = now(),
