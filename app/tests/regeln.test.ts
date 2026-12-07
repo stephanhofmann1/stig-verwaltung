@@ -229,6 +229,17 @@ describe("Beträge und Daten aus dem Auszug", () => {
     assert.equal(parseDatum("1.9.26"), "2026-09-01");
     assert.equal(parseDatum("Unsinn"), null);
   });
+
+  test("Bankdatum nach 30/360 wird zum Monatsletzten", () => {
+    // Valuta des Volksbank-Quartalsabschlusses: "30.02.2025".
+    assert.equal(parseDatum("30.02.2025"), "2025-02-28");
+    assert.equal(parseDatum("30.02.2024"), "2024-02-29");
+    assert.equal(parseDatum("31.04.2025"), "2025-04-30");
+    assert.equal(parseDatum("2025-02-30"), "2025-02-28");
+    assert.equal(parseDatum("01.13.2025"), null);
+    assert.equal(parseDatum("00.05.2025"), null);
+    assert.equal(parseDatum("32.05.2025"), null);
+  });
 });
 
 describe("CSV einlesen", () => {
