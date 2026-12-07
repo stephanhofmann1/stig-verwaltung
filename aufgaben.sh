@@ -75,6 +75,9 @@ while true; do
       anstossen agent
       anstossen nachfassen
       anstossen sollstellungen
+      # Sendungsnummern und Zustellvermerke der Briefe. Fragt nur bei
+      # LetterXpress nach, versendet nichts.
+      anstossen briefstatus
       # Der Lagebericht zuletzt und nur im ersten Lauf des Tages: Er
       # beschreibt, was die Laeufe davor gefunden haben, und zweimal
       # taeglich wuerde er nicht mehr gelesen.

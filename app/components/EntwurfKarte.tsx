@@ -175,6 +175,45 @@ export function EntwurfKarte(p: Props) {
     }
   }
 
+  /**
+   * Macht aus dem Entwurf einen Brief (lib/briefe.ts, ausEntwurf).
+   *
+   * Der Weg für Empfänger ohne Mailadresse und für alles, dessen Zugang
+   * nachweisbar sein muss -- Mahnung, Zahlungserinnerung. Die Mail-Fassung
+   * wird dabei verworfen, damit derselbe Text nicht zweimal hinausgeht.
+   * Versendet wird der Brief erst auf /briefe, nach einem Probelauf.
+   */
+  async function alsBrief() {
+    if (!window.confirm("Diesen Entwurf als Brief anlegen? Die Mail-Fassung wird dabei verworfen.")) {
+      return;
+    }
+    setBusy(true);
+    setMeldung(null);
+    try {
+      if (geaendert) {
+        const ok = await speichern();
+        if (!ok) {
+          setMeldung({ art: "fehler", text: "Änderung konnte nicht gespeichert werden." });
+          return;
+        }
+        setGespeichert(text);
+      }
+      const r = await fetch("/api/briefe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ aus_entwurf: p.id }),
+      });
+      const d = (await r.json()) as { fehler?: string };
+      if (!r.ok) {
+        setMeldung({ art: "fehler", text: d.fehler ?? "Brief konnte nicht angelegt werden." });
+        return;
+      }
+      start(() => router.push("/briefe"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function verwerfen() {
     setBusy(true);
     try {
@@ -309,6 +348,9 @@ export function EntwurfKarte(p: Props) {
         </button>
         <button data-art="still" onClick={verwerfen} disabled={busy || laeuft}>
           Verwerfen
+        </button>
+        <button data-art="still" onClick={alsBrief} disabled={busy || laeuft}>
+          Als Brief
         </button>
         {ohneEmpfaenger && !meldung && (
           <span className="rueckmeldung" data-art="warn">
