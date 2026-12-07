@@ -165,6 +165,16 @@ export default async function Mahnwesen() {
         </span>
       </div>
 
+      {/* Kein eigener Menuepunkt fuer den Briefversand: Die Navigation ist
+          bewusst auf dreizehn Ziele begrenzt (tests/navigation.test.ts).
+          Die Briefe entstehen hier -- ein Entwurf wird in der Freigabe
+          "Als Brief" gesetzt --, also steht der Weg dorthin auch hier. */}
+      <p className="hinweis">
+        Mieter ohne Mailadresse oder mit Zugangsnachweis anschreiben: Entwurf in
+        der Freigabe „Als Brief“ setzen, versendet wird er unter{" "}
+        <a href="/briefe">Briefversand</a> als Einwurf-Einschreiben.
+      </p>
+
       <MahnAblauf />
 
       <MahnFreigabeSchalter
