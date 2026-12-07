@@ -743,6 +743,7 @@ async function ladeUnzugeordnet(objekt: string | null): Promise<UnzugeordnetLage
               SELECT buchung_id, SUM(betrag) AS zu FROM zuordnung GROUP BY buchung_id
         ) z ON z.buchung_id = b.id
        WHERE b.betrag > 0
+         AND b.einnahme_art IS NULL
          AND b.betrag > COALESCE(z.zu, 0)
          AND ($1::uuid IS NULL OR k.objekt_id = $1)
     `,

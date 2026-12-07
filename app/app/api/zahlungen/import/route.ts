@@ -3,6 +3,7 @@ import { leseCsv } from "@/lib/kontoimport";
 import { liesKontoauszug, UnbekanntesFormat } from "@/lib/kontoformate";
 import { tx, one, query } from "@/lib/db";
 import { uebernehmeSichere } from "@/lib/zuordnung";
+import { streicheDubletten } from "@/lib/dubletten";
 
 export const dynamic = "force-dynamic";
 
@@ -152,6 +153,10 @@ export async function POST(req: Request) {
       );
       if (r.rowCount && r.rowCount > 0) neu++; else bekannt++;
     }
+    // Dieselben Umsätze, schon einmal anders geliefert (z. B. per FinTS)?
+    const doppelt = await streicheDubletten(c);
+    neu -= doppelt;
+    bekannt += doppelt;
   });
 
   // --- Importprotokoll ----------------------------------------------------

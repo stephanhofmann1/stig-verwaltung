@@ -158,6 +158,7 @@ export async function mahnbereitschaft(): Promise<Bereitschaft> {
     await eine(
       `SELECT count(*) FROM buchung b
         WHERE b.betrag > 0
+          AND b.einnahme_art IS NULL
           AND NOT EXISTS (SELECT 1 FROM zuordnung z WHERE z.buchung_id = b.id)`,
       0,
     ),

@@ -148,6 +148,7 @@ async function zahlungen(): Promise<Abschnitt> {
     SELECT count(*)::text AS anzahl, sum(b.betrag)::text AS summe
       FROM buchung b
      WHERE b.betrag > 0
+       AND b.einnahme_art IS NULL
        AND NOT EXISTS (SELECT 1 FROM zuordnung z WHERE z.buchung_id = b.id)
   `);
   const [pruefung] = await query<{ anzahl: string }>(`

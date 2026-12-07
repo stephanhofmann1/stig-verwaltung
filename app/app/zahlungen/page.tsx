@@ -42,6 +42,7 @@ export default async function Zahlungen() {
     SELECT b.id, b.buchungstag::text, b.betrag::text, b.absender, b.verwendungszweck
       FROM buchung b
      WHERE b.betrag > 0
+       AND b.einnahme_art IS NULL
        AND b.betrag > COALESCE(
              (SELECT sum(z.betrag) FROM zuordnung z WHERE z.buchung_id = b.id), 0)
   `);

@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { EINNAHME_ARTEN, type EinnahmeArt } from "@/lib/einnahmeart";
 
 interface Option {
   id: string;
@@ -36,6 +37,35 @@ export function PruefZeile(p: Props) {
   const [busy, setBusy] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const [, start] = useTransition();
+  // Zweite Möglichkeit neben "Zuordnen": Der Eingang ist gar keine Miete
+  // (Kaution, Darlehen, Einlage, Erstattung ...). Dann wird er eingeordnet
+  // statt zugeordnet und hält die Mahnfreigabe nicht länger auf.
+  const [art, setArt] = useState<EinnahmeArt | "">("");
+  const [vermerk, setVermerk] = useState("");
+
+  async function einordnen() {
+    if (!art || !vermerk.trim()) {
+      setFehler("Bitte Art wählen und einen kurzen Vermerk schreiben.");
+      return;
+    }
+    setBusy(true);
+    setFehler(null);
+    try {
+      const r = await fetch("/api/zahlungen/einordnen", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ buchung_id: p.buchungId, art, vermerk }),
+      });
+      const d = await r.json();
+      if (!r.ok) {
+        setFehler(d.fehler ?? "Einordnen fehlgeschlagen.");
+        return;
+      }
+      start(() => router.refresh());
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function bestaetigen() {
     if (!sollId) {
@@ -115,6 +145,33 @@ export function PruefZeile(p: Props) {
             {fehler}
           </span>
         )}
+      </div>
+
+      <div className="knopfreihe">
+        <select
+          value={art}
+          onChange={(e) => {
+            setArt(e.target.value as EinnahmeArt | "");
+            setFehler(null);
+          }}
+          aria-label="Keine Miete, sondern"
+        >
+          <option value="">— keine Miete, sondern … —</option>
+          {(Object.keys(EINNAHME_ARTEN) as EinnahmeArt[]).map((k) => (
+            <option key={k} value={k}>
+              {EINNAHME_ARTEN[k]}
+            </option>
+          ))}
+        </select>
+        <input
+          value={vermerk}
+          onChange={(e) => setVermerk(e.target.value)}
+          placeholder="Vermerk, z. B. Kaution Zimmer 4"
+          aria-label="Vermerk zur Einordnung"
+        />
+        <button onClick={einordnen} disabled={busy}>
+          Einordnen
+        </button>
       </div>
     </section>
   );
