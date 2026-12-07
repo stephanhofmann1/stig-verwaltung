@@ -1,5 +1,6 @@
 import { query } from "./db";
 import { KOSTENARTEN } from "./kostenarten";
+import { EINNAHME_ARTEN, type EinnahmeArt } from "./einnahmeart";
 
 /**
  * Das Paket für den Steuerberater.
@@ -59,6 +60,8 @@ export interface JournalZeile {
   objekt: string | null;
   abweichung: string | null;
   belegfrei_vermerk: string | null;
+  /** Eingang, der keine Miete ist (Kaution, Darlehen ...), Migration 045. */
+  einnahme_hinweis?: string | null;
 }
 
 export interface BelegDatei {
@@ -126,6 +129,8 @@ export async function ladeJournal(jahr: number): Promise<Paket> {
     verwendungszweck: string | null;
     belegfrei: boolean;
     belegfrei_vermerk: string | null;
+    einnahme_art: string | null;
+    einnahme_vermerk: string | null;
     beleg_id: string | null;
     ablage_pfad: string | null;
     dateiname: string | null;
@@ -148,6 +153,7 @@ export async function ladeJournal(jahr: number): Promise<Paket> {
            b.verwendungszweck,
            b.beleg_nicht_noetig AS belegfrei,
            b.beleg_vermerk      AS belegfrei_vermerk,
+           b.einnahme_art, b.einnahme_vermerk,
            bg.id               AS beleg_id,
            bg.ablage_pfad, bg.dateiname, bg.aussteller, bg.belegnummer,
            bg.belegdatum::text AS belegdatum,
@@ -204,6 +210,12 @@ export async function ladeJournal(jahr: number): Promise<Paket> {
     objekt: r.objekt,
     abweichung: r.abweichung,
     belegfrei_vermerk: r.belegfrei ? (r.belegfrei_vermerk ?? "als belegfrei vermerkt") : null,
+    // Eine Kaution oder ein Darlehen ist keine Einnahme im steuerlichen
+    // Sinn, steht aber als Eingang im Journal. Ohne diesen Hinweis müsste
+    // der Steuerberater jede solche Zeile selbst erraten.
+    einnahme_hinweis: r.einnahme_art
+      ? `keine Mieteinnahme (${EINNAHME_ARTEN[r.einnahme_art as EinnahmeArt] ?? r.einnahme_art}): ${r.einnahme_vermerk ?? ""}`.trim()
+      : null,
   }));
 
   return { jahr, zeilen, belege };
@@ -250,6 +262,7 @@ const JOURNAL_KOPF = [
 function journalZeile(z: JournalZeile): Array<string | number | null> {
   const hinweis = [
     z.abweichung ? `Abweichung beim Auslesen: ${z.abweichung}` : null,
+    z.einnahme_hinweis ?? null,
     z.belegfrei_vermerk,
     !z.beleg_nr && !z.belegfrei_vermerk ? "kein Beleg zugeordnet" : null,
   ]

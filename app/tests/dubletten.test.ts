@@ -67,3 +67,11 @@ describe("Eingänge, die keine Miete sind", () => {
     });
   }
 });
+
+describe("Steuerjournal kennzeichnet Eingänge ohne Mietbezug", () => {
+  test("einnahme_art landet im Hinweis", () => {
+    const s = lies("../lib/steuerpaket.ts");
+    assert.match(s, /b\.einnahme_art, b\.einnahme_vermerk/);
+    assert.match(s, /z\.einnahme_hinweis/);
+  });
+});
