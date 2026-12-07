@@ -92,7 +92,7 @@ function Zeile({ b, darf }: { b: BriefZeile; darf: boolean }) {
               {" · "}
               <Link
                 href={`/akten?bereich=${b.objekt_id ?? "allgemein"}&ordner=${encodeURIComponent(
-                  ORDNER_POSTAUSGANG,
+                  b.akten_ordner ?? ORDNER_POSTAUSGANG,
                 )}`}
               >
                 In den Akten
