@@ -3,6 +3,7 @@ import Link from "next/link";
 import { angemeldeteSitzung } from "@/lib/anmeldung";
 import { ladeAutonomie, ladeBriefe } from "@/lib/posteingang";
 import { Posteingang, type Brief } from "@/components/Posteingang";
+import { PostReiter } from "@/components/PostReiter";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,7 @@ export default async function PosteingangSeite() {
 
   return (
     <>
+      <PostReiter aktiv="eingang" />
       <div className="titelzeile">
         <h1>Posteingang</h1>
         <span className="zaehler">

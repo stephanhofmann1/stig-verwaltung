@@ -15,10 +15,14 @@ import {
   type Transport,
 } from "../lib/letterxpress";
 import {
+  aktenBezeichnung,
   anschriftAusPdf,
   anschriftZeilen,
   artAusVorgang,
   briefText,
+  empfaengerName,
+  ORDNER_POSTAUSGANG,
+  waehleMietverhaeltnis,
   darfProbelauf,
   darfVersenden,
   fensterZeilen,
@@ -263,5 +267,63 @@ describe("Verdrahtung", () => {
   test("RLS ist erzwungen, nicht nur eingeschaltet", () => {
     assert.match(sql, /ALTER TABLE brief FORCE\s+ROW LEVEL SECURITY/);
     assert.match(sql, /ALTER TABLE briefzugang FORCE\s+ROW LEVEL SECURITY/);
+  });
+});
+
+describe("Ablage versandter Briefe (db/046)", () => {
+  test("Empfängername: Anredezeile übersprungen, Anrede vor dem Namen gekürzt", () => {
+    assert.equal(empfaengerName(["Herrn", "Max Mustermann", "Weg 1", "35390 Gießen"]), "Max Mustermann");
+    assert.equal(empfaengerName(["Herrn Waldemar Biskup", "Ludwigstraße 39"]), "Waldemar Biskup");
+    assert.equal(empfaengerName(["Frau Erika Beispiel", "Weg 1"]), "Erika Beispiel");
+    assert.equal(empfaengerName(["Familie Müller", "Weg 1"]), "Familie Müller");
+  });
+
+  const kandidaten = [
+    { id: "alt", name: "Max Mustermann", beginn: "2024-01-01", ende: "2025-06-30" },
+    { id: "neu", name: "Max Mustermann", beginn: "2025-07-01", ende: null },
+    { id: "erika", name: "Erika Beispiel", beginn: "2023-01-01", ende: null },
+    { id: "jan", name: "Jan Beispiel", beginn: "2023-05-01", ende: null },
+    { id: "weiss", name: "Jürgen Weiß", beginn: "2020-01-01", ende: null },
+  ];
+  const heute = "2026-12-08";
+
+  test("derselbe Mieter zweimal: das laufende Mietverhältnis gewinnt", () => {
+    assert.equal(waehleMietverhaeltnis(["Herrn", "Max Mustermann", "Weg 1"], kandidaten, heute), "neu");
+  });
+
+  test("der Vorname entscheidet zwischen zwei Mietern gleichen Namens", () => {
+    assert.equal(waehleMietverhaeltnis(["Frau Erika Beispiel", "Weg 1"], kandidaten, heute), "erika");
+  });
+
+  test("zwei verschiedene Mieter passen gleich gut: lieber keine Zuordnung als eine falsche", () => {
+    assert.equal(waehleMietverhaeltnis(["Familie Beispiel", "Weg 1"], kandidaten, heute), null);
+  });
+
+  test("ohne passenden Nachnamen keine Zuordnung -- der Vorname allein reicht nicht", () => {
+    assert.equal(waehleMietverhaeltnis(["Herrn Max Beispielmann", "Weg 1"], kandidaten, heute), null);
+    assert.equal(waehleMietverhaeltnis(["Herrn", "Unbekannt Person"], kandidaten, heute), null);
+  });
+
+  test("ß und Umlaute: Weiß und Weiss sind derselbe Nachname", () => {
+    assert.equal(waehleMietverhaeltnis(["Herrn", "Jürgen Weiss", "Weg 1"], kandidaten, heute), "weiss");
+  });
+
+  test("Bezeichnung in den Akten: Empfänger, Anlass, Versandtag in deutscher Zeit", () => {
+    assert.equal(
+      aktenBezeichnung({
+        betreff: "Brief_Awolin_Zustimmung_Mietkaution_2026-12-07.pdf",
+        empfaenger: "Herrn\nMax Awolin\nWeg 1\n35390 Gießen",
+        // 23:21 Uhr UTC ist 0:21 Uhr in Gießen -- schon der 8. Dezember.
+        uebermittelt_am: "2026-12-07T23:21:00Z",
+      }),
+      "Brief an Max Awolin: Zustimmung Mietkaution (versendet 08.12.2026)",
+    );
+  });
+
+  test("Ordner und Migration passen zusammen", () => {
+    const sql = readFileSync(new URL("../../db/046_brief_akten.sql", import.meta.url), "utf8");
+    assert.equal(ORDNER_POSTAUSGANG, "Korrespondenz/Postausgang");
+    assert.match(sql, /'postausgang'/);
+    assert.match(sql, /REFERENCES dokument \(id, mandant_id\)/);
   });
 });

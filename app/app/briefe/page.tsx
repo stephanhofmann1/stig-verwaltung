@@ -1,9 +1,19 @@
 import { angemeldeteSitzung } from "@/lib/anmeldung";
-import { briefe, postanschrift, zugangAnzeige, type BriefZeile } from "@/lib/briefe";
+import Link from "next/link";
+import {
+  BRIEF_STATUS_TEXT,
+  briefe,
+  nachtragenInAkten,
+  ORDNER_POSTAUSGANG,
+  postanschrift,
+  zugangAnzeige,
+  type BriefZeile,
+} from "@/lib/briefe";
 import { schluesselVorhanden } from "@/lib/fints/geheimnis";
 import { BriefZugang } from "@/components/BriefZugang";
 import { BriefHochladen } from "@/components/BriefHochladen";
 import { BriefAktionen } from "@/components/BriefAktionen";
+import { PostReiter } from "@/components/PostReiter";
 
 export const dynamic = "force-dynamic";
 
@@ -17,15 +27,7 @@ export const dynamic = "force-dynamic";
  * LetterXpress-Konto.
  */
 
-const STATUS_TEXT: Record<string, string> = {
-  entwurf: "Entwurf",
-  wird_uebermittelt: "wird übermittelt …",
-  uebermittelt: "übermittelt",
-  versendet: "an die Post übergeben",
-  zugestellt: "zugestellt",
-  fehler: "Fehler",
-  verworfen: "verworfen",
-};
+const STATUS_TEXT = BRIEF_STATUS_TEXT;
 
 const ART_TEXT: Record<string, string> = {
   nebenkostenabrechnung: "Nebenkostenabrechnung",
@@ -71,10 +73,30 @@ function Zeile({ b, darf }: { b: BriefZeile; darf: boolean }) {
           <a href={`/api/briefe/${b.id}`} target="_blank" rel="noreferrer">
             PDF ansehen
           </a>
+          {b.mietverhaeltnis_id && (
+            <>
+              {" · "}
+              <Link href={`/mietverhaeltnis/${b.mietverhaeltnis_id}`}>
+                Mieter: {b.mieter ?? "Mietverhältnis"}
+              </Link>
+            </>
+          )}
           {b.vorgang_id && (
             <>
               {" · "}
-              <a href={`/vorgang/${b.vorgang_id}`}>Vorgang</a>
+              <Link href={`/vorgang/${b.vorgang_id}`}>Vorgang</Link>
+            </>
+          )}
+          {b.dokument_id && (
+            <>
+              {" · "}
+              <Link
+                href={`/akten?bereich=${b.objekt_id ?? "allgemein"}&ordner=${encodeURIComponent(
+                  ORDNER_POSTAUSGANG,
+                )}`}
+              >
+                In den Akten
+              </Link>
             </>
           )}
         </div>
@@ -123,6 +145,15 @@ function Zeile({ b, darf }: { b: BriefZeile; darf: boolean }) {
 export default async function BriefePage() {
   const sitzung = await angemeldeteSitzung();
   const darf = sitzung?.rolle === "verwalter";
+  if (darf) {
+    // Versandte Briefe ohne Akte nachtragen (lib/briefe.ts). Hat nichts zu
+    // tun, kostet es eine Abfrage; scheitert es, trägt der Zeitplaner nach.
+    try {
+      await nachtragenInAkten();
+    } catch {
+      /* siehe aktualisiereSendungen */
+    }
+  }
   const [liste, zugang, absender] = await Promise.all([briefe(), zugangAnzeige(), postanschrift()]);
   const schluessel = schluesselVorhanden();
 
@@ -130,8 +161,9 @@ export default async function BriefePage() {
 
   return (
     <main>
+      <PostReiter aktiv="ausgang" />
       <div className="titelzeile">
-        <h1>Briefversand</h1>
+        <h1>Postausgang</h1>
         <span className="zaehler">
           {offen === 0 ? "nichts offen" : `${offen} ${offen === 1 ? "Entwurf" : "Entwürfe"}`}
         </span>
@@ -143,6 +175,9 @@ export default async function BriefePage() {
         zeigt, welche Anschrift im Fenster gelesen wird und was er kostet, und
         druckt nichts. Verschickt wird erst mit „Verbindlich versenden“.
         Sendungsnummer und Zustellung trägt der Zeitplaner zweimal täglich nach.
+        Jeder versandte Brief liegt danach in den Akten unter „Korrespondenz ›
+        Postausgang“ und, wenn er an einen Mieter ging, auf der Seite seines
+        Mietverhältnisses.
       </p>
 
       {!schluessel && (
@@ -152,14 +187,6 @@ export default async function BriefePage() {
           Den trägt ein, wer die Anwendung technisch betreut.
         </div>
       )}
-
-      <BriefZugang
-        zugang={zugang ? { benutzer: zugang.benutzer, modus: zugang.modus, geaendert: zeit(zugang.geaendert_am) } : null}
-        absender={absender.join("\n")}
-        darf={darf && schluessel}
-      />
-
-      {darf && <BriefHochladen />}
 
       <h2>Briefe</h2>
       {liste.length === 0 ? (
@@ -176,6 +203,14 @@ export default async function BriefePage() {
           </tbody>
         </table>
       )}
+
+      {darf && <BriefHochladen />}
+
+      <BriefZugang
+        zugang={zugang ? { benutzer: zugang.benutzer, modus: zugang.modus, geaendert: zeit(zugang.geaendert_am) } : null}
+        absender={absender.join("\n")}
+        darf={darf && schluessel}
+      />
     </main>
   );
 }

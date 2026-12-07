@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { BRIEF_STATUS_TEXT } from "@/lib/briefstatus";
 import { ARTEN, ART_TEXT, dokumentUrl, groesse } from "./DokumentArten";
 
 /**
@@ -38,6 +39,8 @@ interface Dok {
   quelle: string;
   vorgang_id: string | null;
   angelegt_am: string;
+  mietverhaeltnis_id?: string | null;
+  brief_status?: string | null;
 }
 
 interface Objekt {
@@ -327,9 +330,24 @@ export function Akten({
                       {d.bezeichnung || d.dateiname}
                     </a>
                     <span className="unterzeile">
-                      {[d.absender, treffer ? `${d.objekt ?? "Allgemein"} › ${d.ordner || "–"}` : null, groesse(d.groesse_bytes)]
+                      {/* Ein versandter Brief: Absender sind wir selbst -- das
+                          sagt nichts. Wichtig ist, wo er steht (bei der Post,
+                          zugestellt) und bei welchem Mieter. */}
+                      {[
+                        d.quelle === "postausgang"
+                          ? `Postausgang${d.brief_status ? `: ${BRIEF_STATUS_TEXT[d.brief_status] ?? d.brief_status}` : ""}`
+                          : d.absender,
+                        treffer ? `${d.objekt ?? "Allgemein"} › ${d.ordner || "–"}` : null,
+                        groesse(d.groesse_bytes),
+                      ]
                         .filter(Boolean)
                         .join(" · ")}
+                      {d.quelle === "postausgang" && d.mietverhaeltnis_id && (
+                        <>
+                          {" · "}
+                          <a href={`/mietverhaeltnis/${d.mietverhaeltnis_id}`}>Mieter</a>
+                        </>
+                      )}
                       {d.vorgang_id && (
                         <>
                           {" · "}

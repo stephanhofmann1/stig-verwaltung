@@ -318,12 +318,16 @@ export interface AktenZeile {
   quelle: string;
   vorgang_id: string | null;
   angelegt_am: string;
+  /** Stand des Briefs, wenn das Dokument ein versandter Brief ist (db/046). */
+  brief_status: string | null;
 }
 
 const AKTEN_SPALTEN = `d.id, d.art, d.bezeichnung, d.dateiname, d.mime_typ,
        d.groesse_bytes::text, d.ordner, d.objekt_id, o.name AS objekt,
        d.einheit_id, d.mietverhaeltnis_id, d.dokumentdatum::text, d.absender,
-       d.quelle, d.vorgang_id, d.angelegt_am::text`;
+       d.quelle, d.vorgang_id, d.angelegt_am::text,
+       (SELECT b.status FROM brief b WHERE b.dokument_id = d.id
+         ORDER BY b.angelegt_am DESC LIMIT 1) AS brief_status`;
 
 /**
  * Wo ein Dokument im Baum steht: Hat es ein Haus, dann dort. Hängt es nur
@@ -410,7 +414,7 @@ export interface NeueAkte {
   inhalt: Uint8Array;
   mime: string;
   endung: string;
-  quelle: "upload" | "posteingang" | "import" | "mail";
+  quelle: "upload" | "posteingang" | "import" | "mail" | "postausgang";
   dokumentdatum?: string | null;
   absender?: string | null;
   volltext?: string | null;

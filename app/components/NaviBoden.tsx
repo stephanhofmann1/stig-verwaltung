@@ -81,7 +81,7 @@ import { istAktiv, UNTEN, type Punkt } from "./Navi";
  */
 const ZIELE: Punkt[] = [
   { href: "/cockpit", text: "Cockpit" },
-  { href: "/posteingang", text: "Post" },
+  { href: "/posteingang", text: "Post", auch: ["/briefe"] },
   { href: "/vorgaenge", text: "Vorgänge", auch: ["/vorgang"] },
   { href: "/mahnwesen", text: "Rückstände" },
   { href: "/belege", text: "Belege" },

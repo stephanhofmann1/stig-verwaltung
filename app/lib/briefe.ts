@@ -6,6 +6,10 @@ import { PDFDocument } from "pdf-lib";
 import { one, query, tx } from "./db";
 import { ABLAGE } from "./belege";
 import { ablagePfad } from "./dokumente";
+import { legeInAkten } from "./akten";
+import { lieseBeleg } from "./belegtext";
+import { BRIEF_STATUS_TEXT } from "./briefstatus";
+import { heuteIso } from "./formate";
 import { entschluessele, verschluessele } from "./fints/geheimnis";
 import {
   auftrag,
@@ -84,6 +88,12 @@ export interface BriefZeile {
   freigegeben_von: string | null;
   uebermittelt_am: string | null;
   geprueft_am: string | null;
+  /** Das Dokument in den Akten, sobald der Brief übermittelt ist (db/046). */
+  dokument_id: string | null;
+  /** Name am Mietverhältnis, wenn der Brief einem zugeordnet ist. */
+  mieter: string | null;
+  /** Das Haus des Mietverhältnisses -- für den Weg in dessen Akten. */
+  objekt_id: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -232,6 +242,158 @@ export function artAusVorgang(kategorie: string | null, betreff: string): Briefa
 /** "-- " aus dem Mailtext wird im Brief zum Gedankenstrich. */
 export function briefText(mailtext: string): string {
   return mailtext.replace(/ -- /g, " – ").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+// ---------------------------------------------------------------------------
+// Empfänger erkennen, Akte benennen
+// ---------------------------------------------------------------------------
+
+/**
+ * Zeilen im Fenster, die kein Name sind: Anrede und Zusätze.
+ * "Herrn" steht in der Anschrift für sich allein (DIN 5008).
+ */
+const ANREDE = /^(herrn?|frau|familie|firma|an|eheleute|z\.?\s*hd\.?.*|c\/o.*)$/i;
+
+/** Der Name des Empfängers: die erste Zeile im Fenster, die keine Anrede ist. */
+export function empfaengerName(anschrift: string[]): string {
+  for (const z of anschrift) {
+    const t = z.trim();
+    // "Herrn Waldemar Biskup" auf einer Zeile: Die Anrede gehört nicht
+    // zum Namen. "Familie Müller" bleibt -- da ist sie der Name.
+    if (t && !ANREDE.test(t)) return t.replace(/^(herrn?|frau)\s+(?=\S)/i, "");
+  }
+  return anschrift.map((z) => z.trim()).find(Boolean) ?? "";
+}
+
+/** Klein, ohne Akzente, ß als ss, nur Buchstaben und Ziffern in Wörtern. */
+export function namensWoerter(text: string): string[] {
+  return text
+    .toLowerCase()
+    .replace(/ß/g, "ss")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 2);
+}
+
+/**
+ * Zwei Namensteile gelten als gleich, wenn sie gleich sind oder sich nur
+ * um eine Endung von höchstens zwei Buchstaben unterscheiden.
+ *
+ * Gebraucht, weil derselbe Mieter in den Unterlagen verschieden geschrieben
+ * steht: "Biskup" im Messenger, "Biskups" in der Endabrechnung, "Jannis"
+ * im Telefonbuch, "Janis" im Vertrag. Eine weichere Regel (Tippabstand)
+ * würde auch "Mayer" und "Meyer" zusammenwerfen -- zwei Menschen.
+ */
+function gleichesWort(a: string, b: string): boolean {
+  if (a === b) return true;
+  const [k, l] = a.length <= b.length ? [a, b] : [b, a];
+  return k.length >= 4 && l.startsWith(k) && l.length - k.length <= 2;
+}
+
+export interface MvKandidat {
+  id: string;
+  name: string;
+  beginn: string;
+  ende: string | null;
+}
+
+/**
+ * Zu welchem Mietverhältnis gehört ein Brief an diese Anschrift?
+ *
+ * Verglichen wird der Name im Fenster mit dem Namen am Mietverhältnis. Der
+ * Nachname (letztes Wort des hinterlegten Namens) muss stimmen; jedes
+ * weitere passende Wort zählt dazu. Bei Gleichstand gewinnt ein laufendes
+ * Mietverhältnis vor einem beendeten, dann das jüngere.
+ *
+ * Lieber keine Zuordnung als eine falsche: Passen zwei verschiedene
+ * Mieter gleich gut (zwei Geschwister, derselbe Nachname, kein Vorname
+ * im Fenster), kommt null zurück -- dann bleibt der Brief ohne Mieter,
+ * statt in der Akte des falschen zu landen.
+ */
+export function waehleMietverhaeltnis(
+  anschrift: string[],
+  kandidaten: MvKandidat[],
+  heute = heuteIso(),
+): string | null {
+  const imFenster = namensWoerter(empfaengerName(anschrift));
+  if (imFenster.length === 0) return null;
+  const trifft = (w: string) => imFenster.some((f) => gleichesWort(w, f));
+
+  const bewertet = kandidaten
+    .map((k) => {
+      const woerter = namensWoerter(k.name);
+      const nachname = woerter[woerter.length - 1];
+      if (!nachname || !trifft(nachname)) return null;
+      const punkte = woerter.filter(trifft).length;
+      const laeuft = k.ende === null || k.ende >= heute;
+      return { k, punkte, laeuft };
+    })
+    .filter((x): x is { k: MvKandidat; punkte: number; laeuft: boolean } => x !== null)
+    .sort(
+      (a, b) =>
+        b.punkte - a.punkte ||
+        Number(b.laeuft) - Number(a.laeuft) ||
+        b.k.beginn.localeCompare(a.k.beginn),
+    );
+
+  if (bewertet.length === 0) return null;
+  const [erster, zweiter] = bewertet;
+  if (
+    zweiter &&
+    zweiter.punkte === erster.punkte &&
+    zweiter.laeuft === erster.laeuft &&
+    namensWoerter(zweiter.k.name).join(" ") !== namensWoerter(erster.k.name).join(" ")
+  ) {
+    return null;
+  }
+  return erster.k.id;
+}
+
+export { BRIEF_STATUS_TEXT };
+
+/** Der Ordner in den Akten, in dem versandte Briefe liegen. */
+export const ORDNER_POSTAUSGANG = "Korrespondenz/Postausgang";
+
+/**
+ * Wie der Brief in den Akten heißt: Empfänger, Anlass, Tag.
+ *
+ * Der Dateiname taugt dafür nicht -- "Brief_Awolin_Zustimmung_Mietkaution_
+ * 2026-12-07" ist ein Name für die Festplatte. Der Betreff aus dem
+ * Mahnwesen dagegen ist schon ein Satz und bleibt, wie er ist.
+ */
+export function aktenBezeichnung(b: {
+  betreff: string;
+  empfaenger: string;
+  uebermittelt_am: string | null;
+}): string {
+  const name = empfaengerName(b.empfaenger.split("\n"));
+  const tag = b.uebermittelt_am
+    ? new Intl.DateTimeFormat("de-DE", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        timeZone: "Europe/Berlin",
+      }).format(new Date(b.uebermittelt_am))
+    : "";
+  // Der Name steht schon vorn ("Brief an …") -- im Dateinamen steht er
+  // meist noch einmal ("Brief_Awolin_…").
+  const imNamen = new Set(namensWoerter(name));
+  const anlass = b.betreff
+    .replace(/\.pdf$/i, "")
+    .replace(/[_]+/g, " ")
+    .replace(/\b\d{4}-\d{2}-\d{2}\b/g, "")
+    .replace(/^\s*brief\s+/i, "")
+    .split(/\s+/)
+    .filter((w) => {
+      const n = namensWoerter(w);
+      return !(n.length === 1 && imNamen.has(n[0]));
+    })
+    .join(" ")
+    .trim();
+  const teile = [`Brief an ${name}`];
+  if (anlass) teile.push(anlass);
+  return `${teile.join(": ")}${tag ? ` (versendet ${tag})` : ""}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -466,6 +628,11 @@ export async function legeAn(a: Anlage): Promise<{ id: string; anschrift: string
 
   const { pfad, hash } = await ablegen(a.inhalt);
 
+  // Ohne ausgewähltes Mietverhältnis: aus dem Namen im Fenster. Lieber
+  // keins als ein falsches (waehleMietverhaeltnis).
+  const mietverhaeltnisId =
+    a.mietverhaeltnisId ?? (await mietverhaeltnisFuerAnschrift(befund.anschrift!));
+
   return tx(async (c) => {
     const r = await c.query<{ id: string }>(
       `INSERT INTO brief
@@ -476,7 +643,7 @@ export async function legeAn(a: Anlage): Promise<{ id: string; anschrift: string
        RETURNING id`,
       [
         a.vorgangId ?? null,
-        a.mietverhaeltnisId ?? null,
+        mietverhaeltnisId,
         a.nachrichtId ?? null,
         a.art,
         betreff,
@@ -615,14 +782,18 @@ export async function ausEntwurf(nachrichtId: string, wer: string, heute = new D
 
 export async function briefe(grenze = 200): Promise<BriefZeile[]> {
   return query<BriefZeile>(
-    `SELECT id, vorgang_id, mietverhaeltnis_id, art, betreff, empfaenger, dateiname,
-            groesse_bytes, seiten, einschreiben, farbe, duplex, status,
-            probe_job_id, probe_am, probe_kosten, probe_anschrift,
-            job_id, modus, kosten, lxp_status, sendungsnummer, zustellstatus, fehler,
-            angelegt_am, angelegt_von, freigegeben_am, freigegeben_von,
-            uebermittelt_am, geprueft_am
-       FROM brief
-      ORDER BY angelegt_am DESC
+    `SELECT b.id, b.vorgang_id, b.mietverhaeltnis_id, b.dokument_id, b.art, b.betreff,
+            b.empfaenger, b.dateiname, b.groesse_bytes, b.seiten, b.einschreiben, b.farbe,
+            b.duplex, b.status, b.probe_job_id, b.probe_am, b.probe_kosten, b.probe_anschrift,
+            b.job_id, b.modus, b.kosten, b.lxp_status, b.sendungsnummer, b.zustellstatus,
+            b.fehler, b.angelegt_am, b.angelegt_von, b.freigegeben_am, b.freigegeben_von,
+            b.uebermittelt_am, b.geprueft_am,
+            k.anzeigename AS mieter, e.objekt_id
+       FROM brief b
+       LEFT JOIN mietverhaeltnis mv ON mv.id = b.mietverhaeltnis_id
+       LEFT JOIN kontakt k ON k.id = mv.kontakt_id
+       LEFT JOIN einheit e ON e.id = mv.einheit_id
+      ORDER BY b.angelegt_am DESC
       LIMIT $1`,
     [grenze],
   );
@@ -635,6 +806,145 @@ export async function briefMitDatei(id: string) {
   );
   if (!b) return null;
   return { brief: b, inhalt: await readFile(b.ablage_pfad) };
+}
+
+/** Die Briefe an ein Mietverhältnis, neueste zuerst -- für dessen Seite. */
+/** Die Spalten eines Briefs ohne Mieterangaben -- für die Listen am Mieter und am Vorgang. */
+const BRIEF_SPALTEN = `id, vorgang_id, mietverhaeltnis_id, dokument_id, art, betreff, empfaenger,
+            dateiname, groesse_bytes, seiten, einschreiben, farbe, duplex, status,
+            probe_job_id, probe_am, probe_kosten, probe_anschrift,
+            job_id, modus, kosten, lxp_status, sendungsnummer, zustellstatus, fehler,
+            angelegt_am, angelegt_von, freigegeben_am, freigegeben_von,
+            uebermittelt_am, geprueft_am, NULL::text AS mieter, NULL::uuid AS objekt_id`;
+
+/** Die Briefe an einen Mieter, jüngster zuerst. Verworfene nicht. */
+export async function briefeZumMietverhaeltnis(mietverhaeltnisId: string): Promise<BriefZeile[]> {
+  return query<BriefZeile>(
+    `SELECT ${BRIEF_SPALTEN}
+       FROM brief
+      WHERE mietverhaeltnis_id = $1 AND status <> 'verworfen'
+      ORDER BY coalesce(uebermittelt_am, angelegt_am) DESC`,
+    [mietverhaeltnisId],
+  );
+}
+
+/** Die Briefe, die aus einem Vorgang heraus entstanden sind. Verworfene nicht. */
+export async function briefeZumVorgang(vorgangId: string): Promise<BriefZeile[]> {
+  return query<BriefZeile>(
+    `SELECT ${BRIEF_SPALTEN}
+       FROM brief
+      WHERE vorgang_id = $1 AND status <> 'verworfen'
+      ORDER BY coalesce(uebermittelt_am, angelegt_am) DESC`,
+    [vorgangId],
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Zuordnung und Akten
+// ---------------------------------------------------------------------------
+
+/** Alle Mietverhältnisse mit dem Namen des Mieters (RLS: nur der eigene Mandant). */
+async function mvKandidaten(): Promise<MvKandidat[]> {
+  return query<MvKandidat>(
+    `SELECT mv.id, k.anzeigename AS name, mv.beginn::text AS beginn, mv.ende::text AS ende
+       FROM mietverhaeltnis mv
+       JOIN kontakt k ON k.id = mv.kontakt_id`,
+  );
+}
+
+/** Das Mietverhältnis zum Namen im Fenster, oder null, wenn es nicht eindeutig ist. */
+export async function mietverhaeltnisFuerAnschrift(anschrift: string[]): Promise<string | null> {
+  return waehleMietverhaeltnis(anschrift, await mvKandidaten());
+}
+
+/**
+ * Legt einen verbindlich übermittelten Brief in die Akten.
+ *
+ * Briefe an Mieter hängen am Mietverhältnis -- so stehen sie auf dessen
+ * Seite und in den Akten des Hauses. Alle anderen liegen in den
+ * allgemeinen Akten. Der Ordner ist in beiden Fällen
+ * "Korrespondenz/Postausgang": ein Ort, an dem alles steht, was
+ * hinausgegangen ist, gleich an wen.
+ *
+ * Der Volltext kommt mit, damit die Suche in den Akten den Brief findet.
+ * Ein Brief ohne Mieter wird hier noch einmal zugeordnet -- die beiden
+ * ersten Briefe (Awolin, Biskup) sind verschickt worden, bevor es die
+ * Zuordnung gab.
+ *
+ * Wirft nicht in den Versand hinein: Wer das aufruft, fängt Fehler ab. Ein
+ * Brief, der hinausgegangen ist, bleibt hinausgegangen, auch wenn die Akte
+ * nicht angelegt werden konnte -- der Zeitplaner versucht es wieder.
+ */
+export async function legeBriefInAkten(id: string): Promise<string | null> {
+  const geladen = await briefMitDatei(id);
+  if (!geladen) return null;
+  const b = geladen.brief as BriefZeile & { dokument_id: string | null };
+  if (b.dokument_id) return b.dokument_id;
+  if (b.modus !== "live" || !["uebermittelt", "versendet", "zugestellt"].includes(b.status)) {
+    return null;
+  }
+
+  let mv = b.mietverhaeltnis_id;
+  if (!mv) {
+    mv = await mietverhaeltnisFuerAnschrift(b.empfaenger.split("\n"));
+    if (mv) {
+      await query(`UPDATE brief SET mietverhaeltnis_id = $2 WHERE id = $1 AND mietverhaeltnis_id IS NULL`, [
+        id,
+        mv,
+      ]);
+    }
+  }
+
+  const text = await lieseBeleg(geladen.inhalt);
+  const absender = (await postanschrift())[0] ?? null;
+  // Deutsches Datum, nicht UTC: Ein Brief um 0:21 Uhr gehört zum neuen Tag.
+  const tag = b.uebermittelt_am ? heuteIso(new Date(b.uebermittelt_am)) : null;
+
+  const ergebnis = await legeInAkten({
+    objekt_id: null,
+    mietverhaeltnis_id: mv,
+    ordner: ORDNER_POSTAUSGANG,
+    art: "brief",
+    bezeichnung: aktenBezeichnung(b),
+    dateiname: b.dateiname.toLowerCase().endsWith(".pdf") ? b.dateiname : `${b.dateiname}.pdf`,
+    inhalt: new Uint8Array(geladen.inhalt),
+    mime: "application/pdf",
+    endung: ".pdf",
+    quelle: "postausgang",
+    dokumentdatum: tag,
+    absender,
+    volltext: text.text || null,
+    vorgang_id: b.vorgang_id,
+  });
+
+  await query(`UPDATE brief SET dokument_id = $2 WHERE id = $1`, [id, ergebnis.id]);
+  await vermerke(b, "brief_abgelegt", { wer: "system", dokument_id: ergebnis.id });
+  return ergebnis.id;
+}
+
+/**
+ * Trägt versandte Briefe nach, die noch keine Akte haben.
+ *
+ * Läuft nach jedem Versand, im Zeitplaner und beim Öffnen von /briefe.
+ * Hat nichts zu tun, kostet es eine Abfrage.
+ */
+export async function nachtragenInAkten(): Promise<{ abgelegt: number; fehler: string[] }> {
+  const offen = await query<{ id: string }>(
+    `SELECT id FROM brief
+      WHERE dokument_id IS NULL AND modus = 'live'
+        AND status IN ('uebermittelt','versendet','zugestellt')
+      ORDER BY uebermittelt_am
+      LIMIT 50`,
+  );
+  const ergebnis = { abgelegt: 0, fehler: [] as string[] };
+  for (const { id } of offen) {
+    try {
+      if (await legeBriefInAkten(id)) ergebnis.abgelegt++;
+    } catch (e) {
+      ergebnis.fehler.push(`Brief ${id.slice(0, 8)}: ${(e as Error).message}`);
+    }
+  }
+  return ergebnis;
 }
 
 // ---------------------------------------------------------------------------
@@ -732,6 +1042,13 @@ export async function versende(id: string, wer: string, t?: Transport) {
       kosten: stand.kosten,
       einschreiben: geladen.brief.einschreiben,
     });
+    try {
+      await legeBriefInAkten(id);
+    } catch {
+      // Der Brief ist hinausgegangen; die Akte trägt der Zeitplaner nach
+      // (nachtragenInAkten). Ein Fehler hier darf den Versand nicht als
+      // gescheitert melden -- sonst drückt jemand noch einmal.
+    }
     return { status, stand };
   } catch (e) {
     const ungewiss = e instanceof LxpFehler ? e.ungewiss : true;
@@ -790,12 +1107,23 @@ export async function aktualisiereSendungen(t?: Transport) {
       RETURNING id`,
   );
 
+  // Versandte Briefe ohne Akte nachtragen -- auch dann, wenn heute keiner
+  // mehr unterwegs ist.
+  const akten = await nachtragenInAkten();
+
   const offen = await query<{ id: string; job_id: string; vorgang_id: string | null; status: string }>(
     `SELECT id, job_id, vorgang_id, status FROM brief
       WHERE modus = 'live' AND job_id IS NOT NULL
         AND status IN ('uebermittelt','versendet')`,
   );
-  const ergebnis = { geprueft: 0, versendet: 0, zugestellt: 0, fehler: [] as string[], unterbrochen: haengend.length };
+  const ergebnis = {
+    geprueft: 0,
+    versendet: 0,
+    zugestellt: 0,
+    abgelegt: akten.abgelegt,
+    fehler: [...akten.fehler],
+    unterbrochen: haengend.length,
+  };
   if (offen.length === 0) return ergebnis;
 
   const z = await zugangVoll();
@@ -821,7 +1149,15 @@ export async function aktualisiereSendungen(t?: Transport) {
       if (status !== b.status) {
         if (status === "versendet") ergebnis.versendet++;
         if (status === "zugestellt") ergebnis.zugestellt++;
-        await vermerke(b, `brief_${status}`, {
+        // Ein Ereignis für jeden Wechsel, mit vorher/nachher -- so steht es
+        // in der Vorgangsakte wie jede andere Änderung ("Briefstatus:
+        // übermittelt → an die Post übergeben"). Früher hieß das Ereignis
+        // brief_<status>; "brief_versendet" war damit doppelt belegt (Klick
+        // auf Versenden UND Übergabe an die Post).
+        await vermerke(b, "brief_status", {
+          wer: "LetterXpress",
+          vorher: BRIEF_STATUS_TEXT[b.status] ?? b.status,
+          nachher: BRIEF_STATUS_TEXT[status] ?? status,
           sendungsnummer: stand.sendungsnummer,
           zustellstatus: stand.zustellstatus,
         });
