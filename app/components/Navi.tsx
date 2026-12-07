@@ -80,7 +80,9 @@ const GRUPPEN: Gruppe[] = [
     // trotzdem.
     titel: "Unterlagen",
     punkte: [
-      { href: "/posteingang", text: "Posteingang" },
+      // Der Postausgang (/briefe) ist der zweite Reiter derselben Seite
+      // (components/PostReiter.tsx) -- kein eigener Menüpunkt.
+      { href: "/posteingang", text: "Posteingang", auch: ["/briefe"] },
       { href: "/akten", text: "Akten" },
     ],
   },

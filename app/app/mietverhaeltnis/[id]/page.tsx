@@ -19,6 +19,8 @@ import {
 import { Bildergalerie } from "@/components/Bildergalerie";
 import { DokumentListe, type ErzeugtesDokument } from "@/components/DokumentListe";
 import { DokumentHochladen } from "@/components/DokumentHochladen";
+import { briefeZumMietverhaeltnis } from "@/lib/briefe";
+import { BriefListe } from "@/components/BriefListe";
 import { MietverhaeltnisBearbeiten } from "@/components/MietverhaeltnisBearbeiten";
 
 export const dynamic = "force-dynamic";
@@ -257,10 +259,16 @@ export default async function Mietverhaeltnisseite({
     // bleibt die Liste leer statt die Seite zu verlieren.
   }
 
-  const [dokumente, vorgaenge] = await Promise.all([
+  const [alleDokumente, vorgaenge, briefeAnMieter] = await Promise.all([
     dokumenteFuer({ mietverhaeltnis_id: id }),
     vorgaengeZumMietverhaeltnis(kopf.kontakt_id, kopf.einheit_id, kopf.beginn),
+    briefeZumMietverhaeltnis(id),
   ]);
+  // Ein versandter Brief liegt auch als Dokument in den Akten (db/046).
+  // Hier steht er einmal -- unter "Briefe", mit seinem Versandstand --
+  // und nicht ein zweites Mal ohne ihn unter "Dokumente".
+  const briefDokumente = new Set(briefeAnMieter.map((b) => b.dokument_id).filter(Boolean));
+  const dokumente = alleDokumente.filter((d) => !briefDokumente.has(d.id));
   const bilder = dokumente.filter((d) => istBild(d.mime_typ));
   const akten = dokumente.filter((d) => !istBild(d.mime_typ));
 
@@ -644,6 +652,20 @@ export default async function Mietverhaeltnisseite({
           Gezeigt werden die letzten 36 Monate. Alles weitere steht im{" "}
           <Link href="/mietenbuch">Mietenbuch</Link>.
         </p>
+      )}
+
+      {/* --- Briefe ---
+          Was per Post an diesen Mieter hinausging, mit Versandstand. Der
+          Nachweis des Zugangs gehört zum Mieter, nicht nur in den
+          Postausgang. */}
+      {briefeAnMieter.length > 0 && (
+        <>
+          <div className="titelzeile" style={{ marginTop: "2.5rem" }}>
+            <h2>Briefe</h2>
+            <span className="zaehler ziffern">{briefeAnMieter.length}</span>
+          </div>
+          <BriefListe briefe={briefeAnMieter} />
+        </>
       )}
 
       {/* --- Dokumente --- */}

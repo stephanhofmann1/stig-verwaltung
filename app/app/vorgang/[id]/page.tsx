@@ -9,6 +9,8 @@ import { entwurfNachziehbar, teileAkte } from "@/lib/vorgangstatus";
 import { fristAngabe, lageDesVorgangs } from "@/lib/vorgangslage";
 import { anhaengeZuMehreren } from "@/lib/anhaenge";
 import { EntwurfKarte } from "@/components/EntwurfKarte";
+import { BriefListe } from "@/components/BriefListe";
+import { briefeZumVorgang } from "@/lib/briefe";
 import { einordnungSatz, type HerkunftDaten } from "@/components/Herkunft";
 import { Nachricht, type NachrichtDaten } from "@/components/Nachricht";
 import type { AnhangAnzeige } from "@/components/Anhaenge";
@@ -124,6 +126,13 @@ const PROTOKOLL_EREIGNISSE = [
   "entwurf_neu_erzeugt",
   "entwurf_empfaenger_geaendert",
   "vorgang_zuordnung_geaendert",
+  // Briefversand (db/044, db/046): Was ging wann per Post hinaus, wer hat
+  // es freigegeben, was hat die Post daraus gemacht.
+  "brief_probelauf",
+  "brief_versendet",
+  "brief_status",
+  "brief_abgelegt",
+  "brief_verworfen",
 ];
 
 const EREIGNIS_TEXT: Record<string, string> = {
@@ -134,6 +143,11 @@ const EREIGNIS_TEXT: Record<string, string> = {
   entwurf_neu_erzeugt: "Entwurf neu erzeugt",
   entwurf_empfaenger_geaendert: "Empfänger des Entwurfs",
   vorgang_zuordnung_geaendert: "Haus und Einheit",
+  brief_probelauf: "Brief geprüft (Probelauf, nichts versandt)",
+  brief_versendet: "Brief verbindlich versendet",
+  brief_status: "Briefstatus",
+  brief_abgelegt: "Brief in den Akten abgelegt",
+  brief_verworfen: "Brief verworfen",
 };
 
 const HERKUNFT_TEXT: Record<string, string> = {
@@ -202,10 +216,17 @@ export default async function Vorgangsakte({
     dateiname: string;
     absender: string | null;
   }>(
+    // Nur, was hereinkam. Ein versandter Brief liegt seit db/046 auch als
+    // Dokument am Vorgang (quelle 'postausgang') -- er steht unten unter
+    // "Per Post", mit Versandstand, und nicht hier mit dem Weg zu den
+    // Vorschlägen im Posteingang.
     `SELECT id, bezeichnung, dateiname, absender
-       FROM dokument WHERE vorgang_id = $1 ORDER BY angelegt_am`,
+       FROM dokument
+      WHERE vorgang_id = $1 AND quelle <> 'postausgang'
+      ORDER BY angelegt_am`,
     [id],
   );
+  const briefeImVorgang = await briefeZumVorgang(id);
 
   const [eintraege, protokoll, mietverhaeltnis, auswahl] = await Promise.all([
     query<Eintrag>(
@@ -422,6 +443,23 @@ export default async function Vorgangsakte({
                   </li>
                 ))}
               </ul>
+            </section>
+          )}
+
+          {/*
+            Briefe, die aus diesem Vorgang per Post hinausgingen (08.12.2026),
+            mit Versandstand. Der Brief ist die Antwort -- er gehört in die
+            Akte, nicht nur in den Postausgang.
+          */}
+          {briefeImVorgang.length > 0 && (
+            <section className="akte-abschnitt">
+              <div className="akte-abschnitt-kopf">
+                <h2>Per Post</h2>
+                {briefeImVorgang.length > 1 && (
+                  <span className="zaehler ziffern">{briefeImVorgang.length}</span>
+                )}
+              </div>
+              <BriefListe briefe={briefeImVorgang} />
             </section>
           )}
 
