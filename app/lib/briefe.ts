@@ -92,8 +92,10 @@ export interface BriefZeile {
   dokument_id: string | null;
   /** Name am Mietverhältnis, wenn der Brief einem zugeordnet ist. */
   mieter: string | null;
-  /** Das Haus des Mietverhältnisses -- für den Weg in dessen Akten. */
+  /** Das Haus, in dessen Akten der Brief liegt (sonst das des Mietverhältnisses). */
   objekt_id: string | null;
+  /** Der Aktenordner, in dem das Dokument des Briefs liegt. */
+  akten_ordner: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -788,11 +790,19 @@ export async function briefe(grenze = 200): Promise<BriefZeile[]> {
             b.job_id, b.modus, b.kosten, b.lxp_status, b.sendungsnummer, b.zustellstatus,
             b.fehler, b.angelegt_am, b.angelegt_von, b.freigegeben_am, b.freigegeben_von,
             b.uebermittelt_am, b.geprueft_am,
-            k.anzeigename AS mieter, e.objekt_id
+            k.anzeigename AS mieter,
+            -- Wo der Brief in den Akten liegt: dort, wo sein Dokument
+            -- tatsächlich steht. Wer es in den Akten verschiebt (etwa einen
+            -- Brief an einen früheren Mieter ohne Mietverhältnis aus
+            -- "Allgemein" ins Haus), dem folgt der Link.
+            COALESCE(d.objekt_id, e.objekt_id) AS objekt_id,
+            CASE WHEN d.ordner = '' AND (d.einheit_id IS NOT NULL OR d.mietverhaeltnis_id IS NOT NULL)
+                 THEN 'Mieter' ELSE d.ordner END AS akten_ordner
        FROM brief b
        LEFT JOIN mietverhaeltnis mv ON mv.id = b.mietverhaeltnis_id
        LEFT JOIN kontakt k ON k.id = mv.kontakt_id
        LEFT JOIN einheit e ON e.id = mv.einheit_id
+       LEFT JOIN dokument d ON d.id = b.dokument_id
       ORDER BY b.angelegt_am DESC
       LIMIT $1`,
     [grenze],
@@ -815,7 +825,8 @@ const BRIEF_SPALTEN = `id, vorgang_id, mietverhaeltnis_id, dokument_id, art, bet
             probe_job_id, probe_am, probe_kosten, probe_anschrift,
             job_id, modus, kosten, lxp_status, sendungsnummer, zustellstatus, fehler,
             angelegt_am, angelegt_von, freigegeben_am, freigegeben_von,
-            uebermittelt_am, geprueft_am, NULL::text AS mieter, NULL::uuid AS objekt_id`;
+            uebermittelt_am, geprueft_am, NULL::text AS mieter, NULL::uuid AS objekt_id,
+            NULL::text AS akten_ordner`;
 
 /** Die Briefe an einen Mieter, jüngster zuerst. Verworfene nicht. */
 export async function briefeZumMietverhaeltnis(mietverhaeltnisId: string): Promise<BriefZeile[]> {
