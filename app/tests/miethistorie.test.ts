@@ -38,11 +38,11 @@ describe("Miethistorie: was Monat für Monat zu stellen ist", () => {
 
 describe("Berichtigen fasst Bezahltes nicht an", () => {
   const s = readFileSync(new URL("../lib/mietverlauf.ts", import.meta.url), "utf8");
-  test("Kürzung unter das Bezahlte wird Konflikt, nicht Änderung", () => {
-    assert.match(s, /if \(bezahlt > soll\.betrag \+ 0\.005\) \{\s*ergebnis\.konflikte\.push/);
+  test("Kürzung unter das Bezahlte: ohne Freigabe Konflikt, nicht Änderung", () => {
+    assert.match(s, /if \(bezahlt > soll\.betrag \+ 0\.005\) \{\s*if \(!optionen\.freigeben\) \{\s*ergebnis\.konflikte\.push/);
   });
-  test("Entfernt wird nur, worauf nichts bezahlt ist", () => {
-    assert.match(s, /if \(Number\(s\.bezahlt\) > 0\.005\) \{\s*ergebnis\.konflikte\.push/);
+  test("Entfernt wird ohne Freigabe nur, worauf nichts bezahlt ist", () => {
+    assert.match(s, /if \(Number\(s\.bezahlt\) > 0\.005\) \{\s*if \(!optionen\.freigeben\) \{\s*ergebnis\.konflikte\.push/);
   });
   test("Die alte Zahl bleibt in der Notiz", () => {
     assert.match(s, /vorher \$\{alt\.toFixed\(2\)/);
