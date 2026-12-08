@@ -47,6 +47,8 @@ export async function POST(req: Request) {
     email_zweit?: string;
     telefon_zweit?: string;
     whatsapp_ok?: boolean;
+    // Ab wann diese Verwaltung Soll stellt (übernommene Altverträge).
+    abrechnung_ab?: string;
   } | null;
 
   if (!b?.aktion) {
@@ -56,6 +58,15 @@ export async function POST(req: Request) {
   try {
     switch (b.aktion) {
       case "mieter_anlegen": {
+        // Ein weiteres Mietverhältnis für einen Mieter, den es schon gibt
+        // (früherer Vertrag, Wechsel in eine andere Einheit): kontakt_id
+        // statt Name. Sonst stünde derselbe Mensch zweimal im Verzeichnis.
+        if (b.kontakt_id && !b.name?.trim()) {
+          const k = await one<{ anzeigename: string }>(
+            `SELECT anzeigename FROM kontakt WHERE id = $1`, [b.kontakt_id]);
+          if (!k) return NextResponse.json({ fehler: "Kontakt nicht gefunden" }, { status: 404 });
+          b.name = k.anzeigename;
+        }
         if (!b.name?.trim() || !b.einheit_id || !b.beginn) {
           return NextResponse.json(
             { fehler: "Name, Einheit und Mietbeginn sind nötig" },
@@ -63,12 +74,14 @@ export async function POST(req: Request) {
           );
         }
         const ergebnis = await tx(async (c) => {
-          const k = await c.query<{ id: string }>(
-            `INSERT INTO kontakt (anzeigename, rolle, telefon)
-             VALUES ($1,'mieter',$2) RETURNING id`,
-            [b.name!.trim(), b.telefon?.trim() || null],
-          );
-          if (b.email?.trim()) {
+          const k = b.kontakt_id
+            ? { rows: [{ id: b.kontakt_id }] }
+            : await c.query<{ id: string }>(
+                `INSERT INTO kontakt (anzeigename, rolle, telefon)
+                 VALUES ($1,'mieter',$2) RETURNING id`,
+                [b.name!.trim(), b.telefon?.trim() || null],
+              );
+          if (b.email?.trim() && !b.kontakt_id) {
             await c.query(
               // ON CONFLICT nennt (mandant_id, email) und nicht (email).
             //
@@ -100,6 +113,12 @@ export async function POST(req: Request) {
              b.kaltmiete ?? null, b.nebenkosten ?? null, b.kaution ?? null,
              b.zahlt_im_voraus ?? false, b.zahlungsnotiz?.trim() || null],
           );
+          if (b.abrechnung_ab && /^\d{4}-\d{2}-\d{2}$/.test(b.abrechnung_ab)) {
+            await c.query(
+              `UPDATE mietverhaeltnis SET abrechnung_ab = $2 WHERE id = $1`,
+              [mv.rows[0].id, b.abrechnung_ab],
+            );
+          }
           return { kontakt_id: k.rows[0].id, mietverhaeltnis_id: mv.rows[0].id };
         });
         const soll = await erzeugeSollstellungen();

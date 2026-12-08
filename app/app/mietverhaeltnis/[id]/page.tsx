@@ -17,6 +17,8 @@ import {
   vertragsdaten,
 } from "@/lib/vertragsdaten";
 import { Bildergalerie } from "@/components/Bildergalerie";
+import { MietverlaufFormular } from "@/components/MietverlaufFormular";
+import { dokumentUrl } from "@/components/DokumentArten";
 import { DokumentListe, type ErzeugtesDokument } from "@/components/DokumentListe";
 import { DokumentHochladen } from "@/components/DokumentHochladen";
 import { briefeZumMietverhaeltnis } from "@/lib/briefe";
@@ -159,10 +161,13 @@ export default async function Mietverhaeltnisseite({
         [kopf.kontakt_id],
       ),
       query<Anpassung>(
-        `SELECT gilt_ab::text, kaltmiete::text, nebenkosten::text,
-                moeblierungszuschlag::text AS moeblierung,
-                gesamtmiete::text, grund, beleg
-           FROM mietanpassung WHERE mietverhaeltnis_id = $1 ORDER BY gilt_ab`,
+        `SELECT a.gilt_ab::text, a.kaltmiete::text, a.nebenkosten::text,
+                a.moeblierungszuschlag::text AS moeblierung,
+                a.gesamtmiete::text, a.grund, a.beleg,
+                a.dokument_id, COALESCE(d.bezeichnung, d.dateiname) AS dokument_name
+           FROM mietanpassung a
+           LEFT JOIN dokument d ON d.id = a.dokument_id
+          WHERE a.mietverhaeltnis_id = $1 ORDER BY a.gilt_ab`,
         [id],
       ),
       one<{
@@ -232,6 +237,23 @@ export default async function Mietverhaeltnisseite({
     vertragswerte,
   );
   const jetzt = zeitleiste.filter((z) => z.giltAb <= heute).pop() ?? zeitleiste[0];
+
+  // Mögliche Belege für einen Mietstand: was in den Akten dieses Hauses
+  // unter "Mieter" liegt oder schon an diesem Mietverhältnis hängt. Nicht
+  // alle 400 Dokumente eines Hauses -- die Auswahl wäre unbrauchbar.
+  const belegAuswahl = darfSchreiben
+    ? (
+        await query<{ id: string; name: string }>(
+          `SELECT id, COALESCE(bezeichnung, dateiname) || CASE WHEN ordner <> '' THEN ' (' || ordner || ')' ELSE '' END AS name
+             FROM dokument
+            WHERE mietverhaeltnis_id = $1
+               OR (objekt_id = $2 AND (ordner = 'Mieter' OR ordner LIKE 'Mieter/%'))
+            ORDER BY (mietverhaeltnis_id = $1) DESC NULLS LAST, ordner, name
+            LIMIT 400`,
+          [id, kopf.objekt_id],
+        )
+      )
+    : [];
 
   // Die beiden erzeugten Dokumente -- mit Prüfliste statt leerer Felder.
   const erzeugte: ErzeugtesDokument[] = [];
@@ -547,6 +569,11 @@ export default async function Mietverhaeltnisseite({
                 {tag(z.giltAb)} – {z.bis ? tag(z.bis) : "läuft"}
               </span>
               {z.grund && <span>{z.grund}</span>}
+              {z.dokumentId && (
+                <a href={dokumentUrl(z.dokumentId)} target="_blank" rel="noreferrer">
+                  {z.dokumentName ?? "Beleg öffnen"}
+                </a>
+              )}
               {z.beleg && <span>{z.beleg}</span>}
               {z.miete.posten.length > 0 && (
                 <span className="ziffern">
@@ -557,6 +584,14 @@ export default async function Mietverhaeltnisseite({
           </div>
         ))}
       </div>
+
+      {darfSchreiben && (
+        <MietverlaufFormular
+          mietverhaeltnisId={id}
+          belege={belegAuswahl}
+          staende={anpassungen.map((a) => ({ giltAb: a.gilt_ab }))}
+        />
+      )}
 
       {/* --- Kaution --- */}
       <div className="titelzeile" style={{ marginTop: "2rem" }}>

@@ -50,7 +50,7 @@ export interface Mietabweichung {
   summe_posten: number;
 }
 
-interface Vertrag {
+export interface Vertrag {
   id: string;
   beginn: string;
   ende: string | null;
@@ -215,6 +215,59 @@ export function monatsbetrag(
   };
 }
 
+/** Ein Monat, wie er nach Vertrag und Mietanpassungen zu stellen ist. */
+export interface Monatssoll {
+  monat: string; // ISO, Monatserster
+  betrag: number;
+  notiz: string | null;
+}
+
+/**
+ * Was für ein Mietverhältnis Monat für Monat zu stellen ist, bis zur
+ * Grenze -- dieselbe Rechnung für den nächtlichen Lauf (erzeugen) und für
+ * das Berichtigen nach einer Mietänderung. Getrennt hätten sich die beiden
+ * früher oder später auseinanderentwickelt.
+ */
+export function planeMonate(
+  v: Vertrag,
+  meine: Anpassung[],
+  grenze: Date,
+): Monatssoll[] {
+  const aus: Monatssoll[] = [];
+  const gesamt = sollGesamt(v);
+  if (gesamt <= 0 && meine.length === 0) return aus;
+
+  const beginn = new Date(v.beginn + "T00:00:00Z");
+  const ende = v.ende ? new Date(v.ende + "T00:00:00Z") : null;
+
+  // Ab wann diese Plattform abrechnet. Ohne Angabe ab Mietbeginn --
+  // richtig für alles, was hier entsteht. Für übernommene
+  // Altmietverhältnisse ist es falsch: Beim Import am 01.11.2026 hätte der
+  // Lauf für eine Mieterin seit Juli 2007 rund 232 Monatsforderungen
+  // angelegt, denen keine Zahlung gegenübersteht.
+  const abDatum = v.abrechnung_ab
+    ? new Date(v.abrechnung_ab + "T00:00:00Z")
+    : beginn;
+  const ab = abDatum > beginn ? abDatum : beginn;
+
+  const lauf = new Date(Date.UTC(ab.getUTCFullYear(), ab.getUTCMonth(), 1));
+  while (lauf <= grenze) {
+    if (ende && lauf > ende) break;
+    // Der Betrag, der in DIESEM Monat galt -- nicht der heutige.
+    const { gesamt: monatsGesamt } = betragImMonat(lauf, meine, v);
+    const { betrag, anteilig, tage, vonTagen } = monatsbetrag(lauf, ab, ende, monatsGesamt);
+    if (betrag > 0) {
+      aus.push({
+        monat: lauf.toISOString().slice(0, 10),
+        betrag,
+        notiz: anteilig ? `Anteilig: ${tage} von ${vonTagen} Tagen.` : null,
+      });
+    }
+    lauf.setUTCMonth(lauf.getUTCMonth() + 1);
+  }
+  return aus;
+}
+
 /**
  * Erzeugt fehlende Sollstellungen bis einschließlich des angegebenen
  * Monats (voreingestellt: der laufende). Vorhandene bleiben unberührt.
@@ -343,64 +396,16 @@ export async function erzeugeSollstellungen(
         });
       }
 
-      const beginn = new Date(v.beginn + "T00:00:00Z");
-      const ende = v.ende ? new Date(v.ende + "T00:00:00Z") : null;
-
-      // Ab wann diese Plattform abrechnet. Ohne Angabe ab Mietbeginn --
-      // richtig für alles, was hier entsteht.
-      //
-      // Für übernommene Altmietverhältnisse ist es falsch: Beim Import am
-      // 01.11.2026 hätte der Lauf für eine Mieterin seit Juli 2007 rund
-      // 232 Monatsforderungen angelegt, denen keine Zahlung gegenübersteht.
-      // Der Kontoabgleich hätte daraus einen Rückstand gemacht und das
-      // Mahnwesen eine Mahnung an jemanden, der seit achtzehn Jahren
-      // pünktlich zahlt.
-      const abDatum = v.abrechnung_ab
-        ? new Date(v.abrechnung_ab + "T00:00:00Z")
-        : beginn;
-      const ab = abDatum > beginn ? abDatum : beginn;
-
-      const lauf = new Date(
-        Date.UTC(ab.getUTCFullYear(), ab.getUTCMonth(), 1),
-      );
-
-      while (lauf <= grenze) {
-        if (ende && lauf > ende) break;
-
-        // Für die anteilige Berechnung gilt der spätere der beiden Tage:
-        // Wer am 15. übernommen wurde, schuldet dieser Plattform den Monat
-        // nicht von Anfang an.
-        // Der Betrag, der in DIESEM Monat galt -- nicht der heutige.
-        const { gesamt: monatsGesamt } = betragImMonat(lauf, meine, v);
-
-        const { betrag, anteilig, tage, vonTagen } = monatsbetrag(
-          lauf,
-          ab,
-          ende,
-          monatsGesamt,
+      for (const m of planeMonate(v, meine, grenze)) {
+        const r = await c.query(
+          `INSERT INTO sollstellung (mietverhaeltnis_id, monat, betrag, notizen)
+           VALUES ($1,$2,$3,$4)
+           ON CONFLICT (mietverhaeltnis_id, monat) DO NOTHING
+           RETURNING id`,
+          [v.id, m.monat, m.betrag, m.notiz],
         );
-
-        if (betrag > 0) {
-          const monatIso = lauf.toISOString().slice(0, 10);
-          const r = await c.query(
-            `INSERT INTO sollstellung (mietverhaeltnis_id, monat, betrag, notizen)
-             VALUES ($1,$2,$3,$4)
-             ON CONFLICT (mietverhaeltnis_id, monat) DO NOTHING
-             RETURNING id`,
-            [
-              v.id,
-              monatIso,
-              betrag,
-              anteilig
-                ? `Anteilig: ${tage} von ${vonTagen} Tagen.`
-                : null,
-            ],
-          );
-          if (r.rowCount && r.rowCount > 0) erzeugt++;
-          else uebersprungen++;
-        }
-
-        lauf.setUTCMonth(lauf.getUTCMonth() + 1);
+        if (r.rowCount && r.rowCount > 0) erzeugt++;
+        else uebersprungen++;
       }
     }
   });
