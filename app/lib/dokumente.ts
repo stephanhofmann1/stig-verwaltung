@@ -456,6 +456,9 @@ export interface Anpassung extends Mietwerte {
   gilt_ab: string;
   grund: string;
   beleg?: string | null;
+  /** Das Schreiben in den Akten, das diesen Stand belegt (db/047). */
+  dokument_id?: string | null;
+  dokument_name?: string | null;
 }
 
 export interface GueltigeMiete {
@@ -517,6 +520,8 @@ export interface ZeitleisteEintrag {
   quelle: string;
   grund: string | null;
   beleg: string | null;
+  dokumentId?: string | null;
+  dokumentName?: string | null;
   miete: Mietsumme;
 }
 
@@ -556,6 +561,8 @@ export function mietZeitleiste(
       quelle: "Mietanpassung",
       grund: a.grund ?? null,
       beleg: a.beleg ?? null,
+      dokumentId: a.dokument_id ?? null,
+      dokumentName: a.dokument_name ?? null,
       miete: mietzusammensetzung(a),
     });
   }

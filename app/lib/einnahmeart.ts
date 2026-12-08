@@ -10,6 +10,7 @@ export const EINNAHME_ARTEN = {
   umbuchung: "Umbuchung zwischen eigenen Konten",
   erstattung: "Rückerstattung",
   miete_ohne_soll: "Miete ohne Sollstellung im Portal",
+  guthaben: "Guthaben des Mieters (freiwillige Mehrzahlung)",
   sonstiges: "Sonstiger Eingang",
 } as const;
 

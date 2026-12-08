@@ -37,7 +37,8 @@ describe("Doppelt gelieferte Kontoumsätze", () => {
 
 describe("Eingänge, die keine Miete sind", () => {
   test("Arten stimmen mit der Prüfbedingung der Datenbank überein", () => {
-    const m = lies("../../db/045_dubletten_und_einordnung.sql");
+    // Die jüngste Fassung der CHECK-Bedingung steht in db/047.
+    const m = lies("../../db/047_miethistorie_belege.sql");
     for (const art of Object.keys(EINNAHME_ARTEN)) {
       assert.ok(m.includes(`'${art}'`), `${art} fehlt in der CHECK-Bedingung`);
     }

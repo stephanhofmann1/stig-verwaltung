@@ -3972,3 +3972,14 @@ a.posten.ohne-nummer { color: var(--fg); text-decoration: none; }
 .import-zahlen, .import-fehler { margin: 8px 0 0; padding-left: 18px; }
 .import-fehler { font-size: 13px; color: var(--text-2, inherit); }
 .import-sortierplan progress { display: block; width: 100%; margin-top: 6px; }
+
+/* Miethistorie: Stand eintragen (MietverlaufFormular) */
+.formularblock { margin-top: 0.75rem; }
+.formularblock > summary { cursor: pointer; color: var(--akzent, inherit); font-weight: 500; }
+.formularraster {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.625rem 1rem;
+  margin: 0.75rem 0;
+}
+.formularraster label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.875rem; }
