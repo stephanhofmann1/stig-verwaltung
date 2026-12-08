@@ -24,7 +24,15 @@ export async function POST(req: Request) {
   }
 
   if (body.verwerfen) {
-    await query(`DELETE FROM zuordnung WHERE buchung_id = $1`, [body.buchung_id]);
+    // Mit soll_id nur diese eine Zuordnung, sonst alle der Buchung.
+    if (body.soll_id) {
+      await query(
+        `DELETE FROM zuordnung WHERE buchung_id = $1 AND sollstellung_id = $2`,
+        [body.buchung_id, body.soll_id],
+      );
+    } else {
+      await query(`DELETE FROM zuordnung WHERE buchung_id = $1`, [body.buchung_id]);
+    }
     return NextResponse.json({ ok: true });
   }
 
