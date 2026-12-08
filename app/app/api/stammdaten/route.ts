@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { berichtigeSollstellungen } from "@/lib/mietverlauf";
 import { query, one, tx } from "@/lib/db";
 import { erzeugeSollstellungen } from "@/lib/sollstellung";
 import {
@@ -135,14 +136,23 @@ export async function POST(req: Request) {
                   kaltmiete = COALESCE($3::numeric, kaltmiete),
                   nebenkosten = COALESCE($4::numeric, nebenkosten),
                   zahlt_im_voraus = COALESCE($5::boolean, zahlt_im_voraus),
-                  zahlungsnotiz = COALESCE($6, zahlungsnotiz)
+                  zahlungsnotiz = COALESCE($6, zahlungsnotiz),
+                  abrechnung_ab = COALESCE($7::date, abrechnung_ab)
             WHERE id = $1`,
           [b.mietverhaeltnis_id, b.ende ?? null, b.kaltmiete ?? null,
            b.nebenkosten ?? null, b.zahlt_im_voraus ?? null,
-           b.zahlungsnotiz?.trim() || null],
+           b.zahlungsnotiz?.trim() || null, b.abrechnung_ab ?? null],
         );
         const soll = await erzeugeSollstellungen();
-        return NextResponse.json({ ok: true, soll });
+        // Wer den Abrechnungsbeginn nach hinten schiebt (uebernommenes
+        // Objekt), will die Monate davor los sein -- die legt
+        // erzeugeSollstellungen nicht an, raeumt sie aber auch nicht weg.
+        // berichtigeSollstellungen entfernt Monate ausserhalb der
+        // Abrechnung, solange auf ihnen nichts bezahlt ist.
+        const berichtigung = b.abrechnung_ab || b.ende
+          ? await berichtigeSollstellungen(b.mietverhaeltnis_id)
+          : null;
+        return NextResponse.json({ ok: true, soll, berichtigung });
       }
 
       /**
