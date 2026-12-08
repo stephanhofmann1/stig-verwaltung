@@ -81,7 +81,9 @@ export async function POST(req: Request) {
     );
   }
 
-  const sollstellungen = await berichtigeSollstellungen(mv);
+  const sollstellungen = await berichtigeSollstellungen(mv, {
+    freigeben: b?.ueberzahlung_freigeben === true,
+  });
   return NextResponse.json({ ok: true, sollstellungen });
 }
 

@@ -48,3 +48,16 @@ describe("Berichtigen fasst Bezahltes nicht an", () => {
     assert.match(s, /vorher \$\{alt\.toFixed\(2\)/);
   });
 });
+
+describe("Überzahlung freigeben", () => {
+  const s = readFileSync(new URL("../lib/mietverlauf.ts", import.meta.url), "utf8");
+  test("nur auf ausdrücklichen Wunsch", () => {
+    assert.match(s, /if \(!optionen\.freigeben\) \{/);
+    const r = readFileSync(new URL("../app/api/mietanpassung/route.ts", import.meta.url), "utf8");
+    assert.match(r, /freigeben: b\?\.ueberzahlung_freigeben === true/);
+  });
+  test("jüngste Buchung zuerst, Geld bleibt an der Buchung", () => {
+    assert.match(s, /ORDER BY b\.buchungstag DESC, b\.id DESC/);
+    assert.doesNotMatch(s, /DELETE FROM buchung/);
+  });
+});
