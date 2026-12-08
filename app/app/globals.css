@@ -3983,3 +3983,19 @@ a.posten.ohne-nummer { color: var(--fg); text-decoration: none; }
   margin: 0.75rem 0;
 }
 .formularraster label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.875rem; }
+
+/* Zahlungsverlauf: welche Zahlung deckt welchen Monat */
+.monatszahlungen { flex-direction: column; align-items: flex-start; gap: 0.15rem; }
+.monatszahlung { display: inline-flex; flex-wrap: wrap; gap: 0.5rem; align-items: baseline; }
+.knopf-klein {
+  font: inherit;
+  font-size: 0.8em;
+  padding: 0 0.45rem;
+  border: 1px solid var(--linie, #ccc);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.knopf-klein:hover { background: var(--knopf-ueber, rgba(0,0,0,0.05)); }
+.knopf-klein:disabled { opacity: 0.5; cursor: default; }

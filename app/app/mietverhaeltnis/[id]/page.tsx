@@ -18,6 +18,7 @@ import {
 } from "@/lib/vertragsdaten";
 import { Bildergalerie } from "@/components/Bildergalerie";
 import { MietverlaufFormular } from "@/components/MietverlaufFormular";
+import { ZuordnungLoesen } from "@/components/ZuordnungLoesen";
 import { dokumentUrl } from "@/components/DokumentArten";
 import { DokumentListe, type ErzeugtesDokument } from "@/components/DokumentListe";
 import { DokumentHochladen } from "@/components/DokumentHochladen";
@@ -96,6 +97,15 @@ interface SollZeile {
   betrag: string;
   bezahlt: string;
   letzte_zahlung: string | null;
+}
+
+interface MonatsZahlung {
+  sollstellung_id: string;
+  buchung_id: string;
+  betrag: string;
+  buchungstag: string;
+  buchung_betrag: string;
+  zweck: string | null;
 }
 
 const euro = (betrag: number) =>
@@ -222,6 +232,22 @@ export default async function Mietverhaeltnisseite({
         [kopf.mieter],
       ),
     ]);
+
+  // Welche Zahlung deckt welchen Monat? Ohne das sieht man nur "bezahlt"
+  // und merkt nicht, wenn etwa der Kautionsteil einer Erstzahlung als
+  // Miete eines spaeteren Monats verbucht wurde.
+  const zahlungenJeMonat =
+    soll.length === 0
+      ? []
+      : await query<MonatsZahlung>(
+          `SELECT z.sollstellung_id, z.buchung_id, z.betrag::text,
+                  b.buchungstag::text, b.betrag::text AS buchung_betrag,
+                  left(b.verwendungszweck, 60) AS zweck
+             FROM zuordnung z JOIN buchung b ON b.id = z.buchung_id
+            WHERE z.sollstellung_id = ANY($1::uuid[])
+            ORDER BY b.buchungstag`,
+          [soll.map((s) => s.id)],
+        );
 
   const heute = new Date().toISOString().slice(0, 10);
   const vertragswerte = {
@@ -651,6 +677,7 @@ export default async function Mietverhaeltnisseite({
           {soll.map((s) => {
             const stand = standVon(s);
             const bezahlt = Number(s.bezahlt);
+            const zahlungen = zahlungenJeMonat.filter((z) => z.sollstellung_id === s.id);
             return (
               // Die Monatszeile gehoert zu genau diesem Mietverhaeltnis --
               // ein Link wuerde auf die Seite zeigen, auf der man steht.
@@ -677,6 +704,23 @@ export default async function Mietverhaeltnisseite({
                     <span>letzte Zahlung {tag(s.letzte_zahlung)}</span>
                   )}
                 </span>
+                {zahlungen.length > 0 && (
+                  <span className="unterzeile monatszahlungen">
+                    {zahlungen.map((z) => (
+                      <span key={z.buchung_id} className="monatszahlung">
+                        <span className="ziffern">
+                          {tag(z.buchungstag)} · {euro(Number(z.betrag))}
+                          {Number(z.buchung_betrag) !== Number(z.betrag) &&
+                            ` von ${euro(Number(z.buchung_betrag))}`}
+                        </span>
+                        {z.zweck && <span>«{z.zweck}»</span>}
+                        {darfSchreiben && (
+                          <ZuordnungLoesen buchungId={z.buchung_id} sollId={s.id} />
+                        )}
+                      </span>
+                    ))}
+                  </span>
+                )}
               </div>
             );
           })}
