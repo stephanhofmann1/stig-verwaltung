@@ -19,6 +19,8 @@ interface Props {
   begruendung: string;
   vorschlagSollId: string | null;
   vorschlagBetrag: number;
+  /** Noch nicht zugeordneter Rest der Buchung (bei Teilzuordnung kleiner als der Betrag). */
+  rest?: number;
   optionen: Option[];
 }
 
