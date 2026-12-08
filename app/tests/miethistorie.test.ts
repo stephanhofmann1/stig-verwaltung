@@ -61,3 +61,10 @@ describe("Überzahlung freigeben", () => {
     assert.doesNotMatch(s, /DELETE FROM buchung/);
   });
 });
+
+describe("Vorschläge verteilen nur den Rest einer Zahlung", () => {
+  test("offeneBuchungen liefert den nicht zugeordneten Rest als betrag", () => {
+    const s = readFileSync(new URL("../lib/zuordnung.ts", import.meta.url), "utf8");
+    assert.match(s, /\(b\.betrag - COALESCE\(\s*\(SELECT sum\(z\.betrag\) FROM zuordnung z WHERE z\.buchung_id = b\.id\), 0\)\)::text AS betrag/);
+  });
+});

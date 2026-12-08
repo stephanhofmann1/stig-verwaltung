@@ -38,8 +38,11 @@ export default async function Zahlungen() {
     betrag: string;
     absender: string | null;
     verwendungszweck: string | null;
+    rest: string;
   }>(`
-    SELECT b.id, b.buchungstag::text, b.betrag::text, b.absender, b.verwendungszweck
+    SELECT b.id, b.buchungstag::text, b.betrag::text, b.absender, b.verwendungszweck,
+           (b.betrag - COALESCE(
+              (SELECT sum(z.betrag) FROM zuordnung z WHERE z.buchung_id = b.id), 0))::text AS rest
       FROM buchung b
      WHERE b.betrag > 0
        AND b.einnahme_art IS NULL
@@ -117,7 +120,12 @@ export default async function Zahlungen() {
               key={v.buchung_id}
               buchungId={v.buchung_id}
               buchungstag={tag(b.buchungstag)}
-              betrag={euro(b.betrag)}
+              betrag={
+                Number(b.rest) < Number(b.betrag) - 0.005
+                  ? `${euro(b.rest)} offen von ${euro(b.betrag)}`
+                  : euro(b.betrag)
+              }
+              rest={Number(b.rest)}
               absender={b.absender}
               verwendungszweck={b.verwendungszweck}
               begruendung={v.begruendung}

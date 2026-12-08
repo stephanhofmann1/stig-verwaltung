@@ -114,8 +114,15 @@ export function zielmonat(
 /** Noch nicht vollständig zugeordnete Eingänge. */
 export async function offeneBuchungen(): Promise<OffeneBuchung[]> {
   return query<OffeneBuchung>(`
-    SELECT b.id, b.buchungstag::text, b.betrag::text, b.absender,
-           b.verwendungszweck, b.konto_id, k.objekt_id
+    -- betrag ist der noch nicht zugeordnete REST, nicht der Buchungsbetrag.
+    -- Ist eine Zahlung schon zum Teil einem Monat zugeordnet (z. B. nach
+    -- einer Berichtigung der Miethistorie wieder freigegeben), darf der
+    -- Vorschlag nur verteilen, was übrig ist -- sonst stünde die Zahlung
+    -- am Ende mit mehr zugeordnet, als sie gebracht hat.
+    SELECT b.id, b.buchungstag::text,
+           (b.betrag - COALESCE(
+              (SELECT sum(z.betrag) FROM zuordnung z WHERE z.buchung_id = b.id), 0))::text AS betrag,
+           b.absender, b.verwendungszweck, b.konto_id, k.objekt_id
       FROM buchung b
       JOIN konto k ON k.id = b.konto_id
      WHERE b.betrag > 0
