@@ -30,10 +30,27 @@ export interface Berichtigung {
   angelegt: number;
   berichtigt: number;
   entfernt: number;
+  /** Zuordnungen, die über das Soll hinausgingen und gekürzt wurden. */
+  freigegeben: number;
+  freigegeben_betrag: number;
   konflikte: Array<{ monat: string; soll_alt: number; soll_neu: number; bezahlt: number }>;
 }
 
-export async function berichtigeSollstellungen(mvId: string): Promise<Berichtigung> {
+/**
+ * freigeben: Steht auf einem Monat mehr Geld zugeordnet, als der Monat nach
+ * Historie kostet, wird die Zuordnung um den Überschuss gekürzt -- die
+ * jüngste zuerst. Das Geld verschwindet nicht: Es steht danach wieder als
+ * offener Rest an seiner Buchung und kann dem richtigen Monat zugeordnet
+ * werden. Ohne diese Option bleibt so ein Monat als Konflikt stehen.
+ *
+ * Anlass war Februar 2025 in Ludwigshafen: Auf einzelnen Sollstellungen
+ * standen zwei Monatsmieten, weil Januar- und Februarmiete gemeinsam
+ * ankamen und beide auf den Februar gebucht worden waren.
+ */
+export async function berichtigeSollstellungen(
+  mvId: string,
+  optionen: { freigeben?: boolean } = {},
+): Promise<Berichtigung> {
   const v = (
     await query<Vertrag>(
       `SELECT mv.id, mv.beginn::text, mv.ende::text, mv.kaltmiete::text,
@@ -51,7 +68,9 @@ export async function berichtigeSollstellungen(mvId: string): Promise<Berichtigu
     )
   )[0];
 
-  const ergebnis: Berichtigung = { angelegt: 0, berichtigt: 0, entfernt: 0, konflikte: [] };
+  const ergebnis: Berichtigung = {
+    angelegt: 0, berichtigt: 0, entfernt: 0, freigegeben: 0, freigegeben_betrag: 0, konflikte: [],
+  };
   if (!v) return ergebnis;
 
   const anpassungen = await query<Anpassung>(
@@ -90,12 +109,15 @@ export async function berichtigeSollstellungen(mvId: string): Promise<Berichtigu
         continue;
       }
       const alt = Number(s.betrag);
-      if (Math.abs(alt - soll.betrag) < 0.005) continue;
       const bezahlt = Number(s.bezahlt);
       if (bezahlt > soll.betrag + 0.005) {
-        ergebnis.konflikte.push({ monat, soll_alt: alt, soll_neu: soll.betrag, bezahlt });
-        continue;
+        if (!optionen.freigeben) {
+          ergebnis.konflikte.push({ monat, soll_alt: alt, soll_neu: soll.betrag, bezahlt });
+          continue;
+        }
+        await kuerze(c, s.id, bezahlt - soll.betrag, ergebnis);
       }
+      if (Math.abs(alt - soll.betrag) < 0.005) continue;
       const vermerk = `Am ${heute} nach Miethistorie berichtigt, vorher ${alt.toFixed(2).replace(".", ",")} EUR.`;
       await c.query(
         `UPDATE sollstellung SET betrag = $2,
@@ -112,8 +134,11 @@ export async function berichtigeSollstellungen(mvId: string): Promise<Berichtigu
       // angelegt, und ein Vorgriff (z. B. Vorauszahlung) bleibt unberührt.
       if (s.monat > grenze.toISOString().slice(0, 10)) continue;
       if (Number(s.bezahlt) > 0.005) {
-        ergebnis.konflikte.push({ monat: s.monat, soll_alt: Number(s.betrag), soll_neu: 0, bezahlt: Number(s.bezahlt) });
-        continue;
+        if (!optionen.freigeben) {
+          ergebnis.konflikte.push({ monat: s.monat, soll_alt: Number(s.betrag), soll_neu: 0, bezahlt: Number(s.bezahlt) });
+          continue;
+        }
+        await kuerze(c, s.id, Number(s.bezahlt), ergebnis);
       }
       await c.query(`DELETE FROM sollstellung WHERE id = $1`, [s.id]);
       ergebnis.entfernt++;
@@ -121,4 +146,41 @@ export async function berichtigeSollstellungen(mvId: string): Promise<Berichtigu
   });
 
   return ergebnis;
+}
+
+/** Zuordnungen einer Sollstellung um `ueberschuss` kürzen, jüngste Buchung zuerst. */
+async function kuerze(
+  c: { query: <T = unknown>(sql: string, p?: unknown[]) => Promise<{ rows: T[] }> },
+  sollId: string,
+  ueberschuss: number,
+  ergebnis: Berichtigung,
+): Promise<void> {
+  let rest = Math.round(ueberschuss * 100) / 100;
+  const zuordnungen = (
+    await c.query<{ buchung_id: string; betrag: string }>(
+      `SELECT z.buchung_id, z.betrag::text
+         FROM zuordnung z JOIN buchung b ON b.id = z.buchung_id
+        WHERE z.sollstellung_id = $1
+        ORDER BY b.buchungstag DESC, b.id DESC`,
+      [sollId],
+    )
+  ).rows;
+  for (const z of zuordnungen) {
+    if (rest < 0.005) break;
+    const b = Number(z.betrag);
+    if (b <= rest + 0.005) {
+      await c.query(`DELETE FROM zuordnung WHERE buchung_id = $1 AND sollstellung_id = $2`, [z.buchung_id, sollId]);
+      rest = Math.round((rest - b) * 100) / 100;
+      ergebnis.freigegeben_betrag += b;
+    } else {
+      await c.query(
+        `UPDATE zuordnung SET betrag = betrag - $3 WHERE buchung_id = $1 AND sollstellung_id = $2`,
+        [z.buchung_id, sollId, rest],
+      );
+      ergebnis.freigegeben_betrag += rest;
+      rest = 0;
+    }
+    ergebnis.freigegeben++;
+  }
+  ergebnis.freigegeben_betrag = Math.round(ergebnis.freigegeben_betrag * 100) / 100;
 }
