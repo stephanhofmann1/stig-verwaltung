@@ -8,9 +8,39 @@ import {
 
 export const dynamic = "force-dynamic";
 
-/** Aktuelle Vorschlaege, ohne etwas festzuschreiben. */
-export async function GET() {
-  return NextResponse.json({ vorschlaege: await schlageBelegeVor() });
+/**
+ * Ohne Parameter: aktuelle Vorschlaege, ohne etwas festzuschreiben.
+ *
+ * Mit ?suche=<text>: Belege finden, um sie zu berichtigen
+ * (PATCH /api/belege/<id>). Gesucht wird in Aussteller, Belegnummer und
+ * Dateiname; eine Zahl wie 62,08 oder 62.08 findet auch den Betrag.
+ * Gezeigt werden auch Belege, die als "außerhalb der Konten bezahlt"
+ * markiert sind -- die erscheinen in keiner anderen Liste, und genau
+ * dort steckte der Fehler, für den es diese Suche gibt. Nur lesen.
+ */
+export async function GET(anfrage: Request) {
+  const suche = new URL(anfrage.url).searchParams.get("suche")?.trim();
+  if (!suche) {
+    return NextResponse.json({ vorschlaege: await schlageBelegeVor() });
+  }
+  const zahl = /^\d{1,7}([.,]\d{1,2})?$/.test(suche)
+    ? Number(suche.replace(",", "."))
+    : null;
+  const belege = await query(
+    `SELECT bg.id, bg.aussteller, bg.belegnummer, bg.belegdatum::text,
+            bg.betrag_brutto::text, bg.kostenart, bg.objekt_id,
+            bg.bezahlt_ausserhalb, bg.dateiname,
+            COALESCE((SELECT sum(bb.betrag) FROM belegbuchung bb
+                       WHERE bb.beleg_id = bg.id), 0)::text AS zugeordnet
+       FROM beleg bg
+      WHERE bg.aussteller ILIKE $1 OR bg.belegnummer ILIKE $1
+         OR bg.dateiname ILIKE $1
+         OR ($2::numeric IS NOT NULL AND abs(bg.betrag_brutto - $2::numeric) < 0.005)
+      ORDER BY bg.belegdatum DESC NULLS LAST
+      LIMIT 50`,
+    [`%${suche.slice(0, 80)}%`, zahl],
+  );
+  return NextResponse.json({ belege });
 }
 
 /**
