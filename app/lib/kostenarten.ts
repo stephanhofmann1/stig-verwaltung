@@ -83,6 +83,16 @@ export const KOSTENARTEN: Kostenart[] = [
     umlagefaehig: false,
     hinweis: "§ 1 Abs. 2 Nr. 1 BetrKV. Auch Kontoführung und Software.",
   },
+  {
+    schluessel: "anschaffung",
+    text: "Kaufpreis und Kaufnebenkosten",
+    umlagefaehig: false,
+    hinweis:
+      "Kaufpreis, Notar, Grundbuch, Grunderwerbsteuer, Makler: " +
+      "Anschaffungskosten des Objekts. Nicht sofort absetzbar, sondern " +
+      "über die Abschreibung (Gebäudeanteil); den Grundanteil teilt der " +
+      "Steuerberater ab.",
+  },
   { schluessel: "finanzierung", text: "Zinsen und Finanzierung", umlagefaehig: false },
   { schluessel: "recht", text: "Rechtsberatung und Gericht", umlagefaehig: false },
   {
