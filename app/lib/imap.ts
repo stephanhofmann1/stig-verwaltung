@@ -24,6 +24,8 @@ export interface AbrufErgebnis {
   fehler: string[];
   letzte_uid: number;
   neu_begonnen?: boolean;
+  /** Erster Abruf dieses Postfachs: begonnen beim aktuellen Stand (siehe startpunkt). */
+  erstabruf?: boolean;
 }
 
 /**
@@ -64,6 +66,51 @@ function zugang() {
 /** Wie viele Nachrichten höchstens pro Lauf — schützt vor dem ersten Lauf. */
 const HOECHSTENS = Number(process.env.IMAP_STAPEL ?? 50);
 
+/**
+ * Ab welcher UID gelesen wird.
+ *
+ * DER ERSTE ABRUF (09.12.2026)
+ *
+ * Bis heute begann ein frisch eingerichtetes Postfach bei UID 0. Für das
+ * GMX-Postfach der eGbR hiesse das: Jede Mail der letzten Jahre wird ein
+ * Vorgang, fünfzig je Lauf, zweimal täglich, und der Agent schreibt zu
+ * jeder alten Mieteranfrage einen Antwortentwurf. Das Postfach soll ins
+ * Portal, nicht seine Vergangenheit.
+ *
+ * Darum beginnt der erste Abruf beim aktuellen Stand -- es kommen nur
+ * Mails, die ab jetzt eingehen. Soll er ein Stück zurückgreifen (etwa die
+ * letzten sieben Tage, damit Unbeantwortetes nicht durchrutscht), steht
+ * die Zahl der Tage in IMAP_ERSTABRUF_TAGE; dann beginnt er bei der
+ * ältesten Mail dieses Zeitraums (`frueheste`).
+ *
+ * Erkannt wird der erste Abruf daran, dass noch nie eine Gültigkeit
+ * (uidvalidity) gespeichert wurde und keine UID gemerkt ist.
+ *
+ * Wechselt der Anbieter die Gültigkeit, sind alle gemerkten UIDs wertlos;
+ * dann wird ebenfalls vom aktuellen Stand neu begonnen.
+ */
+export function startpunkt(
+  fach: { letzte_uid: number; uidvalidity: number | null },
+  mb: { uidValidity: number; uidNext: number },
+  frueheste: number | null = null,
+): { ab: number; anlass: "fortsetzen" | "erstabruf" | "gueltigkeit" } {
+  const ende = Math.max(0, mb.uidNext - 1);
+  if (fach.uidvalidity !== null && fach.uidvalidity !== mb.uidValidity) {
+    return { ab: ende, anlass: "gueltigkeit" };
+  }
+  if (fach.uidvalidity === null && fach.letzte_uid === 0) {
+    const ab = frueheste !== null && frueheste > 0 ? Math.min(frueheste - 1, ende) : ende;
+    return { ab, anlass: "erstabruf" };
+  }
+  return { ab: fach.letzte_uid, anlass: "fortsetzen" };
+}
+
+/** Tage, die der erste Abruf zurückgreift (IMAP_ERSTABRUF_TAGE). 0 = nur Neues. */
+export function erstabrufTage(roh: string | undefined = process.env.IMAP_ERSTABRUF_TAGE): number {
+  const n = Number((roh ?? "").trim() || 0);
+  return Number.isInteger(n) && n > 0 ? Math.min(n, 60) : 0;
+}
+
 export async function ruefeAb(): Promise<AbrufErgebnis> {
   const fach = await one<{
     id: string;
@@ -96,14 +143,33 @@ export async function ruefeAb(): Promise<AbrufErgebnis> {
       }
 
       const gueltigkeit = Number(mb.uidValidity);
-      let ab = Number(fach.letzte_uid);
+      const gemerkt = {
+        letzte_uid: Number(fach.letzte_uid),
+        uidvalidity: fach.uidvalidity === null ? null : Number(fach.uidvalidity),
+      };
+      const kasten = { uidValidity: gueltigkeit, uidNext: Number(mb.uidNext) };
 
-      // Hat der Anbieter die Gültigkeit gewechselt, sind alle gemerkten
-      // UIDs wertlos. Dann wird vom aktuellen Stand neu begonnen, statt
-      // das ganze Postfach erneut einzuspielen.
-      if (fach.uidvalidity && Number(fach.uidvalidity) !== gueltigkeit) {
-        ergebnis.neu_begonnen = true;
-        ab = Math.max(0, Number(mb.uidNext) - 1);
+      // Beim ersten Abruf mit Rückgriff: die älteste Mail im Zeitraum suchen.
+      let frueheste: number | null = null;
+      const tage = erstabrufTage();
+      if (gemerkt.uidvalidity === null && gemerkt.letzte_uid === 0 && tage > 0) {
+        const seit = new Date(Date.now() - tage * 24 * 60 * 60 * 1000);
+        const uids = await client.search({ since: seit }, { uid: true });
+        if (Array.isArray(uids) && uids.length > 0) frueheste = Math.min(...uids);
+      }
+
+      const start = startpunkt(gemerkt, kasten, frueheste);
+      let ab = start.ab;
+      if (start.anlass === "gueltigkeit") ergebnis.neu_begonnen = true;
+      if (start.anlass === "erstabruf") {
+        ergebnis.erstabruf = true;
+        // Den Startpunkt sofort merken. Kommt im Zeitraum nichts, bliebe
+        // sonst alles beim Alten -- und der nächste Lauf hielte sich
+        // wieder für den ersten.
+        await query(
+          `UPDATE postfach SET letzte_uid = $2, uidvalidity = $3 WHERE id = $1`,
+          [fach.id, ab, gueltigkeit],
+        );
       }
 
       const bereich = `${ab + 1}:*`;

@@ -58,6 +58,8 @@ export const EINSTELLUNGEN: Einstellung[] = [
     beschreibung: "Die Adresse des Postfachs." },
   { schluessel: "IMAP_PASSWORT", gruppe: "Postfach (Empfang)", label: "Passwort", art: "geheim",
     beschreibung: "Bei GMX ein App-Passwort, nicht das Kontopasswort." },
+  { schluessel: "IMAP_ERSTABRUF_TAGE", gruppe: "Postfach (Empfang)", label: "Erster Abruf: Tage zurück", art: "zahl",
+    beschreibung: "Nur beim allerersten Abruf eines Postfachs: wie viele Tage er zurückgreift (höchstens 60). Leer = nur Mails, die ab dann eingehen." },
 
   // --- Versand ---------------------------------------------------------
   { schluessel: "ABSENDER_EMAIL", gruppe: "Versand", label: "Absenderadresse", art: "email",
