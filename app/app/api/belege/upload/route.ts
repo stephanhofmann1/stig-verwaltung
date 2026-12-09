@@ -368,8 +368,8 @@ export async function POST(req: Request) {
     const [b] = await query<{ id: string }>(
       `INSERT INTO beleg (art, richtung, aussteller, belegnummer, belegdatum,
                           betrag_brutto, dateiname, ablage_pfad, notizen,
-                          objekt_id, kostenart, umlagefaehig)
-       VALUES ($1,'eingang',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+                          objekt_id, kostenart, umlagefaehig, anlagegut)
+       VALUES ($1,'eingang',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
        RETURNING id`,
       [
         art,
@@ -383,6 +383,10 @@ export async function POST(req: Request) {
         befund.objekt_id,
         befund.kostenart,
         befund.umlagefaehig,
+        // Kaufpreis und Kaufnebenkosten sind immer Anschaffungskosten --
+        // sie gehören in die Liste der Anlagegüter, nicht in die
+        // sofort abziehbaren Werbungskosten.
+        befund.kostenart === "anschaffung" ? true : null,
       ],
     );
 
