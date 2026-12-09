@@ -163,20 +163,26 @@ interface Fall {
   von_email: string;
   koerper_text: string;
   kontakt_id: string | null;
+  /** 'email' oder 'whatsapp' -- woher die letzte Nachricht kam (09.12.2026). */
+  kanal?: string;
 }
 
 /** Die Spalten, die offeneFaelle() und bearbeiteVorgang() gleich brauchen. */
 const FALL_SPALTEN = `v.id AS vorgang_id, v.referenz, v.kategorie, v.heikel,
        v.herkunft, v.betreff, v.kontakt_id,
-       n.id AS nachricht_id, n.von_name, n.von_email, n.koerper_text`;
+       n.id AS nachricht_id, n.von_name, n.von_email, n.koerper_text, n.kanal`;
 
 /** Vorgänge mit eingegangener, aber noch unbeantworteter Nachricht. */
 export async function offeneFaelle(): Promise<Fall[]> {
+  // Eine Mail bekommt einen Entwurf, solange im Vorgang noch nichts
+  // gesendet wurde. WhatsApp ist ein Gespräch (09.12.2026): Dort zählt nur,
+  // ob die letzte Nachricht des Gegenübers schon beantwortet ist -- sonst
+  // bekäme nach der ersten Antwort nie wieder jemand einen Entwurf.
   return query<Fall>(`
     SELECT ${FALL_SPALTEN}
       FROM vorgang v
       JOIN LATERAL (
-            SELECT id, von_name, von_email, koerper_text
+            SELECT id, von_name, von_email, koerper_text, kanal, angelegt_am
               FROM nachricht
              WHERE vorgang_id = v.id AND richtung = 'ein'
              ORDER BY angelegt_am DESC LIMIT 1) n ON true
@@ -185,7 +191,9 @@ export async function offeneFaelle(): Promise<Fall[]> {
              SELECT 1 FROM nachricht a
               WHERE a.vorgang_id = v.id
                 AND a.richtung = 'aus'
-                AND a.status IN ('entwurf','gesendet'))
+                AND (a.status = 'entwurf'
+                     OR (a.status = 'gesendet'
+                         AND (n.kanal <> 'whatsapp' OR a.angelegt_am > n.angelegt_am))))
      ORDER BY v.geaendert_am ASC
      LIMIT 50
   `);
@@ -368,6 +376,77 @@ export interface PromptLage {
   anweisung?: string | null;
   /** Die dauerhaften Weisungen, bereits zusammengesetzt. */
   weisungsblock?: string;
+  /** 'whatsapp' = Antwort im Chat statt als Mail (09.12.2026). */
+  kanal?: string;
+  /**
+   * Nur WhatsApp: die letzten Nachrichten des Gesprächs, älteste zuerst
+   * (formatiereVerlauf). Im Chat schreibt man in Stücken -- die letzte
+   * Zeile allein ist oft nur "seit gestern".
+   */
+  verlauf?: string | null;
+}
+
+/**
+ * Der Verlauf eines WhatsApp-Gesprächs (09.12.2026).
+ *
+ * Im Chat schreibt man in Stücken: "Hallo", "die Heizung ist kalt",
+ * "seit gestern". Sähe das Modell nur die letzte Nachricht, antwortete es
+ * auf "seit gestern". Darum bekommt es die letzten Nachrichten des
+ * Vorgangs in der Reihenfolge, in der sie geschrieben wurden: Eingänge
+ * und, was die Verwaltung wirklich gesendet hat. Entwürfe und Verworfenes
+ * nicht -- die hat das Gegenüber nie gesehen.
+ */
+export interface VerlaufZeile {
+  richtung: "ein" | "aus";
+  wer: string | null;
+  text: string;
+  zeit: Date | string;
+}
+
+/** So viele Nachrichten sieht das Modell höchstens. */
+export const VERLAUF_ANZAHL = 12;
+const VERLAUF_ZEICHEN = 1000;
+
+const VERLAUF_ZEIT = new Intl.DateTimeFormat("de-DE", {
+  timeZone: "Europe/Berlin",
+  day: "2-digit",
+  month: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** Reine Funktion: "[09.12. 14:03] Anna: Die Heizung ist kalt" je Zeile. */
+export function formatiereVerlauf(zeilen: VerlaufZeile[]): string {
+  return zeilen
+    .map((z) => {
+      const wann = VERLAUF_ZEIT.format(new Date(z.zeit)).replace(",", "");
+      const wer = z.richtung === "aus" ? "Verwaltung" : z.wer?.trim() || "Absender";
+      const text = String(z.text ?? "").replace(/\s+/g, " ").trim().slice(0, VERLAUF_ZEICHEN);
+      return `[${wann}] ${wer}: ${text}`;
+    })
+    .join("\n");
+}
+
+/**
+ * Lädt den Verlauf eines Vorgangs. null bei nur einer Nachricht: Die
+ * steht ohnehin als "Nachricht" im Prompt.
+ */
+export async function ladeVerlauf(vorgangId: string): Promise<string | null> {
+  const zeilen = await query<VerlaufZeile>(
+    `SELECT richtung, coalesce(von_name, von_email) AS wer, koerper_text AS text,
+            coalesce(empfangen_am, gesendet_am, angelegt_am) AS zeit
+       FROM nachricht
+      WHERE vorgang_id = $1
+        AND (richtung = 'ein' OR (richtung = 'aus' AND status = 'gesendet'))
+      ORDER BY coalesce(empfangen_am, gesendet_am, angelegt_am) DESC,
+               -- Meta stempelt auf die Sekunde; zwei Nachrichten derselben
+               -- Sekunde stehen in der Reihenfolge, in der sie ankamen.
+               angelegt_am DESC
+      LIMIT $2`,
+    [vorgangId, VERLAUF_ANZAHL],
+  );
+  if (zeilen.length < 2) return null;
+  return formatiereVerlauf(zeilen.reverse());
 }
 
 /**
@@ -385,6 +464,7 @@ export interface PromptLage {
  * dass hinter dieser Datei kein Versandweg liegt (siehe Kopf).
  */
 export function baueSystemprompt(lage: PromptLage): string {
+  if (lage.kanal === "whatsapp") return baueWhatsappPrompt(lage);
   const teile = [
     `Du schreibst eine Antwortmail für die Hausverwaltung STIG Immobilien eGbR (Westanlage 9 in Gießen, Welserstraße 10 in Ludwigshafen).
 
@@ -408,12 +488,42 @@ Vorgang ${lage.referenz}`,
   return teile.join("\n\n");
 }
 
+/**
+ * Derselbe Rahmen für eine Antwort per WhatsApp (09.12.2026): dieselben
+ * Regeln, aber der Ton eines Chats -- kurz, ohne Betreff, ohne
+ * Briefkopf, ohne Vorgangsnummer und ohne den Signaturblock der Mail.
+ */
+function baueWhatsappPrompt(lage: PromptLage): string {
+  const teile = [
+    `Du schreibst eine WhatsApp-Antwort für die Hausverwaltung STIG Immobilien eGbR (Westanlage 9 in Gießen, Welserstraße 10 in Ludwigshafen).
+
+Regeln, die du nie brichst — sie gelten vor allem, was weiter unten steht:
+- Keine Zusagen zu Preisen, Terminen, Verfügbarkeiten oder Zahlungen.
+- Keine rechtlichen Erklärungen, keine Fristen, keine Mahnungen.
+- Wenn du etwas nicht sicher weißt, schreibst du es nicht.
+- Kurz wie in einem Chat: zwei bis fünf Sätze, kein Betreff, kein Briefkopf, keine Vorgangsnummer.
+- Antworte in der Sprache der Nachricht. Mieter werden geduzt, Geschäftspartner gesiezt.
+- Steht ein Verlauf dabei, beantworte alles, was seit der letzten Nachricht der Verwaltung offen ist — nicht nur die letzte Zeile. Wiederhole nichts, was die Verwaltung schon geschrieben hat.
+- Fragt jemand nach einem Zimmer: Welche frei sind und ab wann, steht auf westanlage9.de.
+- Schließe mit „Viele Grüße, STIG Immobilien“.`,
+  ];
+  if (lage.weisungsblock) teile.push(lage.weisungsblock);
+  teile.push("Antworte ausschließlich mit dem Nachrichtentext, ohne Erklärungen.");
+  return teile.join("\n\n");
+}
+
 /** Der Nutzerteil: die eingegangene Mail, der bisherige Entwurf, die Anweisung. */
 export function baueNutzertext(lage: PromptLage): string {
   const teile = [
     `Kategorie: ${lage.kategorie}\nBetreff: ${lage.betreff}\nAbsender: ${lage.absender}`,
-    `Nachricht:\n${lage.eingang.slice(0, 4000)}`,
   ];
+  if (lage.verlauf?.trim()) {
+    // Das Ende des Verlaufs ist das Wichtige; gekürzt wird vorne.
+    teile.push(`Bisheriger Verlauf, älteste Nachricht zuerst:\n${lage.verlauf.slice(-6000)}`);
+    teile.push(`Neueste Nachricht:\n${lage.eingang.slice(0, 4000)}`);
+  } else {
+    teile.push(`Nachricht:\n${lage.eingang.slice(0, 4000)}`);
+  }
 
   if (lage.bisher?.trim()) {
     teile.push(
@@ -450,6 +560,11 @@ export type Holer = (
 
 /** Die Kürze, unter der ein Modelltext als unbrauchbar gilt. */
 export const MINDESTLAENGE_MODELLTEXT = 40;
+/**
+ * Dasselbe für WhatsApp (09.12.2026). "Danke dir! Viele Grüße, STIG
+ * Immobilien" hat 39 Zeichen und ist im Chat eine vollständige Antwort.
+ */
+export const MINDESTLAENGE_WHATSAPP = 15;
 
 /**
  * Fragt das Sprachmodell. Wirft nie.
@@ -513,13 +628,15 @@ export async function erzeugeModellText(
       .map((c) => c.text ?? "")
       .join("")
       .trim();
-    if (text.length < MINDESTLAENGE_MODELLTEXT) {
+    const chat = lage.kanal === "whatsapp";
+    const mindest = chat ? MINDESTLAENGE_WHATSAPP : MINDESTLAENGE_MODELLTEXT;
+    if (text.length < mindest) {
       return {
         ok: false,
         code: "modell_fehler",
         fehler:
           `Die Antwort war ${text.length} Zeichen lang und damit kürzer als ` +
-          `${MINDESTLAENGE_MODELLTEXT} — das ist keine Mail.`,
+          `${mindest} — das ist keine ${chat ? "Antwort" : "Mail"}.`,
       };
     }
     return { ok: true, text, modell };
@@ -825,7 +942,9 @@ export async function bearbeite(f: Fall): Promise<AgentErgebnis> {
   });
   const weisungsblock = baueWeisungsblock(lage);
 
-  const regel = regelEntwurf(f);
+  // Die Textbausteine sind Mails (Grußformel, Vorgangsnummer, wa.me-Link).
+  // Für WhatsApp schreibt immer das Modell, im Ton eines Chats.
+  const regel = f.kanal === "whatsapp" ? null : regelEntwurf(f);
 
   // Stufe 2 greift, wenn Stufe 1 nichts hat ODER wenn Weisungen wirksam
   // sind, die ein Textbaustein nicht befolgen kann ("antworte auf
@@ -843,6 +962,8 @@ export async function bearbeite(f: Fall): Promise<AgentErgebnis> {
         eingang: f.koerper_text,
         bisher: regel?.text ?? null,
         weisungsblock,
+        kanal: f.kanal,
+        verlauf: f.kanal === "whatsapp" ? await ladeVerlauf(f.vorgang_id) : null,
       })
     : null;
 
@@ -921,8 +1042,11 @@ export async function bearbeite(f: Fall): Promise<AgentErgebnis> {
     );
   }
 
-  // Interessenten bekommen den Kanalwechsel samt Nachfassen.
-  if (f.kategorie === "interessent") {
+  // Interessenten bekommen den Kanalwechsel samt Nachfassen -- außer sie
+  // schreiben schon per WhatsApp: Dann ist der Wechsel geschafft, und ein
+  // Nachfassen nach drei Tagen ginge ohnehin nicht mehr hinaus (die
+  // 24-Stunden-Regel von Meta, lib/whatsapp.ts).
+  if (f.kategorie === "interessent" && f.kanal !== "whatsapp") {
     await query(
       `UPDATE vorgang
           SET kanalwechsel = CASE WHEN kanalwechsel = 'nicht_noetig'
@@ -965,7 +1089,7 @@ export async function bearbeiteVorgang(
     `SELECT ${FALL_SPALTEN}
        FROM vorgang v
        JOIN LATERAL (
-             SELECT id, von_name, von_email, koerper_text
+             SELECT id, von_name, von_email, koerper_text, kanal
                FROM nachricht
               WHERE vorgang_id = v.id AND richtung = 'ein'
               ORDER BY angelegt_am DESC LIMIT 1) n ON true
@@ -992,6 +1116,7 @@ interface EntwurfStand {
   status: string;
   eingang_text: string | null;
   eingang_von: string | null;
+  kanal: string;
 }
 
 /** Lädt alles, was für eine Nacherzeugung gebraucht wird. */
@@ -1000,7 +1125,7 @@ async function ladeEntwurfStand(
 ): Promise<{ stand: EntwurfStand; fassungen: Fassung[] } | null> {
   const stand = await one<EntwurfStand>(
     `SELECT n.id AS nachricht_id, n.vorgang_id, n.betreff, n.koerper_text,
-            n.status,
+            n.status, n.kanal,
             v.referenz, v.kategorie, v.heikel, v.kontakt_id,
             e.koerper_text AS eingang_text,
             COALESCE(e.von_name, e.von_email) AS eingang_von
@@ -1133,6 +1258,8 @@ export async function erzeugeNeuMitAnweisung(opts: {
       bisher: geltendeFassung(fassungen)?.koerper_text ?? stand.koerper_text,
       anweisung: opts.anweisung,
       weisungsblock: baueWeisungsblock(lage),
+      kanal: stand.kanal,
+      verlauf: stand.kanal === "whatsapp" ? await ladeVerlauf(stand.vorgang_id) : null,
     },
     { holen: opts.holen },
   );

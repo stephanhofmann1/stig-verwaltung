@@ -202,34 +202,42 @@ export async function erstelleEntwurf(opts: {
   if (!bezug) throw new Error("Bezugsnachricht nicht gefunden");
 
   const header = baueThreadHeader(bezug);
+  // Antwort auf eine WhatsApp (09.12.2026): kein Zitat, kein Betreff, keine
+  // Mailadresse -- die Antwort geht an die Nummer, von der geschrieben wurde.
+  const whatsapp = bezug.kanal === "whatsapp";
 
   // Das Zitat entsteht beim Anlegen, nicht beim Versand: In der Freigabe
   // soll woertlich stehen, was den Empfaenger erreicht. Ein Entwurf, der
   // weniger zeigt als die Mail enthaelt, ist dieselbe Art Luege wie ein
   // Status "gesendet" ohne Versand.
-  const koerper = opts.koerper.replace(/\s+$/, "") + zitiere(bezug);
-  const betreff =
-    opts.betreff ??
-    (/^\s*(re|aw)\s*:/i.test(bezug.betreff)
-      ? bezug.betreff
-      : `AW: ${bezug.betreff}`);
+  const koerper = whatsapp
+    ? opts.koerper.trim()
+    : opts.koerper.replace(/\s+$/, "") + zitiere(bezug);
+  const betreff = whatsapp
+    ? bezug.betreff
+    : opts.betreff ??
+      (/^\s*(re|aw)\s*:/i.test(bezug.betreff)
+        ? bezug.betreff
+        : `AW: ${bezug.betreff}`);
 
   // An den Absender zurück; weitere Empfänger der Originalmail in CC,
   // aber niemals die eigene Adresse.
-  const an = [bezug.von_email];
-  const cc = [...(bezug.an_emails ?? []), ...(bezug.cc_emails ?? [])].filter(
-    (e) =>
-      e.toLowerCase() !== ABSENDER().toLowerCase() &&
-      e.toLowerCase() !== bezug.von_email.toLowerCase(),
-  );
+  const an = whatsapp ? [] : [bezug.von_email];
+  const cc = whatsapp
+    ? []
+    : [...(bezug.an_emails ?? []), ...(bezug.cc_emails ?? [])].filter(
+        (e) =>
+          e.toLowerCase() !== ABSENDER().toLowerCase() &&
+          e.toLowerCase() !== bezug.von_email.toLowerCase(),
+      );
 
   return tx(async (c) => {
     const n = await c.query<{ id: string }>(
       `INSERT INTO nachricht
          (vorgang_id, richtung, status, von_email, von_name, an_emails,
           cc_emails, betreff, koerper_text, in_reply_to, referenzen,
-          verfasst_von, agent_notiz)
-       VALUES ($1,'aus','entwurf',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+          verfasst_von, agent_notiz, kanal, an_telefon)
+       VALUES ($1,'aus','entwurf',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
        RETURNING id`,
       [
         opts.vorgangId,
@@ -239,10 +247,12 @@ export async function erstelleEntwurf(opts: {
         Array.from(new Set(cc)),
         betreff,
         koerper,
-        header.in_reply_to,
-        header.referenzen,
+        whatsapp ? null : header.in_reply_to,
+        whatsapp ? [] : header.referenzen,
         opts.verfasstVon,
         opts.agentNotiz ?? null,
+        whatsapp ? "whatsapp" : "email",
+        whatsapp ? (bezug.von_telefon ?? null) : null,
       ],
     );
     await c.query(
@@ -327,6 +337,12 @@ export async function sendeEntwurf(
   if (!n) return { ok: false, fehler: "Nachricht nicht gefunden" };
   if (n.status !== "entwurf")
     return { ok: false, fehler: `Status ist "${n.status}", nicht "entwurf"` };
+  // WhatsApp (09.12.2026): eigener Versandweg über Meta, mit
+  // 24-Stunden-Regel und ohne Mailadresse (lib/whatsapp.ts).
+  if (n.kanal === "whatsapp") {
+    const { sendeWhatsappEntwurf } = await import("./whatsapp");
+    return sendeWhatsappEntwurf(n);
+  }
   // Ohne Empfaenger nichts versuchen (01.12.2026). Bisher ging der Entwurf
   // bis zum Mailserver und kam mit dessen Fehlermeldung zurueck, auf
   // Englisch und ohne Hinweis, was zu tun ist.

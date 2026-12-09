@@ -30,6 +30,12 @@ export interface Vorgang {
 export interface Nachricht {
   id: string;
   vorgang_id: string;
+  /** 'email' oder 'whatsapp' (db/002). */
+  kanal?: string;
+  /** Nur WhatsApp (db/048): Absender bzw. Empfänger in E.164. */
+  von_telefon?: string | null;
+  an_telefon?: string | null;
+  extern_id?: string | null;
   richtung: Richtung;
   status: NachrichtStatus;
   von_email: string;
