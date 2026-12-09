@@ -2,6 +2,8 @@ import { query } from "./db";
 import { KOSTENARTEN } from "./kostenarten";
 import { EINNAHME_ARTEN, type EinnahmeArt } from "./einnahmeart";
 
+const MIETE_ARTEN = new Set(["miete_ohne_soll", "guthaben"]);
+
 /**
  * Das Paket für den Steuerberater.
  *
@@ -213,8 +215,11 @@ export async function ladeJournal(jahr: number): Promise<Paket> {
     // Eine Kaution oder ein Darlehen ist keine Einnahme im steuerlichen
     // Sinn, steht aber als Eingang im Journal. Ohne diesen Hinweis müsste
     // der Steuerberater jede solche Zeile selbst erraten.
+    // Miete ohne Mietverhaeltnis im Portal und freiwillige Mehrzahlungen
+    // der Mieter sind trotzdem Mieteinnahmen -- nur nicht einem Monat
+    // zugeordnet. Alles andere (Kaution, Darlehen, Einlage ...) nicht.
     einnahme_hinweis: r.einnahme_art
-      ? `keine Mieteinnahme (${EINNAHME_ARTEN[r.einnahme_art as EinnahmeArt] ?? r.einnahme_art}): ${r.einnahme_vermerk ?? ""}`.trim()
+      ? `${MIETE_ARTEN.has(r.einnahme_art) ? "Mieteinnahme" : "keine Mieteinnahme"} (${EINNAHME_ARTEN[r.einnahme_art as EinnahmeArt] ?? r.einnahme_art}): ${r.einnahme_vermerk ?? ""}`.trim()
       : null,
   }));
 

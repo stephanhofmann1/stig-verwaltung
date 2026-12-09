@@ -3,6 +3,8 @@ import { query } from "@/lib/db";
 import { schlageZuordnungenVor } from "@/lib/zuordnung";
 import { tag } from "@/lib/formate";
 import { PruefZeile } from "@/components/PruefZeile";
+import { EinordnungAufheben } from "@/components/EinordnungAufheben";
+import { EINNAHME_ARTEN, type EinnahmeArt } from "@/lib/einnahmeart";
 
 export const dynamic = "force-dynamic";
 
@@ -50,6 +52,30 @@ export default async function Zahlungen() {
              (SELECT sum(z.betrag) FROM zuordnung z WHERE z.buchung_id = b.id), 0)
   `);
   const buchungNach = new Map(offeneBuchungenInfo.map((b) => [b.id, b]));
+
+  // Eingaenge, die als "keine Miete" eingeordnet sind. Ohne diese Liste
+  // verschwindet eine falsche Einordnung aus jeder Ansicht -- sie liess
+  // sich nicht mehr finden und nicht mehr korrigieren.
+  const eingeordnet = await query<{
+    id: string;
+    buchungstag: string;
+    betrag: string;
+    rest: string;
+    absender: string | null;
+    verwendungszweck: string | null;
+    einnahme_art: string;
+    einnahme_vermerk: string | null;
+  }>(`
+    SELECT b.id, b.buchungstag::text, b.betrag::text,
+           (b.betrag - COALESCE(
+              (SELECT sum(z.betrag) FROM zuordnung z WHERE z.buchung_id = b.id), 0))::text AS rest,
+           b.absender, left(b.verwendungszweck, 80) AS verwendungszweck,
+           b.einnahme_art, b.einnahme_vermerk
+      FROM buchung b
+     WHERE b.betrag > 0 AND b.einnahme_art IS NOT NULL
+     ORDER BY b.buchungstag DESC
+     LIMIT 500
+  `);
 
   const sollOptionen = await query<SollOption>(`
     SELECT s.id,
@@ -177,6 +203,36 @@ export default async function Zahlungen() {
           ))}
         </div>
       )}
+      <details className="eingeordnet">
+        <summary>
+          Eingeordnet als „keine Miete“ ({eingeordnet.length})
+        </summary>
+        <p className="hinweis">
+          Kautionen, Darlehen, Einlagen, Erstattungen, Guthaben und Mieten
+          ohne Mietverhältnis im Portal. Wer eine Einordnung aufhebt, holt
+          den Eingang zurück in die Prüfliste.
+        </p>
+        <div className="register">
+          {eingeordnet.map((b) => (
+            <div className="posten" key={b.id}>
+              <span className="nummer ziffern">{tag(b.buchungstag)}</span>
+              <span className="betreff">{b.absender ?? "—"}</span>
+              <span className="zeit ziffern">
+                {euro(b.rest)}
+                {Number(b.rest) !== Number(b.betrag) && ` von ${euro(b.betrag)}`}
+              </span>
+              <span className="unterzeile">
+                <span>
+                  {EINNAHME_ARTEN[b.einnahme_art as EinnahmeArt] ?? b.einnahme_art}
+                </span>
+                {b.einnahme_vermerk && <span>{b.einnahme_vermerk}</span>}
+                {b.verwendungszweck && <span>«{b.verwendungszweck}»</span>}
+                <EinordnungAufheben buchungId={b.id} />
+              </span>
+            </div>
+          ))}
+        </div>
+      </details>
       <p className="hinweis">
         Ein offener Posten ist noch kein Rückstand. Bar vereinnahmte Mieten
         tauchen in keinem Auszug auf — vor jeder Mahnung die Barkasse prüfen.
