@@ -9,6 +9,7 @@ import {
   WERKZEUGE,
   type Gespraechsschritt,
 } from "../lib/assistent";
+import { SCHREIBENDE_WERKZEUGE } from "../lib/assistent-handlungen";
 import {
   normalisiere,
   rolleFuer,
@@ -27,7 +28,9 @@ import { gliedere } from "../lib/kitext";
  * Modells kommen aus einer Attrappe (`holen`), die Werkzeuge aus einer
  * eingespritzten Funktion. Geprueft wird, was in unserer Hand liegt --
  * dass Vorschlaege des Modells nie ungeprueft in die Datenbank gehen,
- * dass der Assistent nichts schreibt und dass Mieter nicht hinkommen.
+ * dass der Assistent nur ueber die Handlungen anlegt (und nichts
+ * versendet, siehe tests/assistent-handlungen.test.ts) und dass Mieter
+ * nicht hinkommen.
  */
 
 const AUSWAHL: Auswahl = {
@@ -357,7 +360,15 @@ describe("schlageVor: das Fenster 'Neuer Vorgang'", () => {
 
 // ---------------------------------------------------------------------------
 
-describe("Der Assistent schreibt nicht", () => {
+/*
+  Bis 09.12.2026 hiess dieser Block "Der Assistent schreibt nicht". Seitdem
+  handelt er auf Auftrag (lib/assistent-handlungen.ts). Die Zusage hier ist
+  enger geworden, nicht weicher: Die Werkzeuge in fuehreAus() lesen weiter
+  nur, und alles, was anlegt, laeuft ueber genau eine Tuer mit
+  Rollenpruefung und Obergrenze. Dass dort nichts versendet wird, pruefen
+  die Tests in tests/assistent-handlungen.test.ts.
+*/
+describe("Der Assistent liest in seinen Werkzeugen und legt nur ueber die Handlungen an", () => {
   const quelle = readFileSync(new URL("../lib/assistent.ts", import.meta.url), "utf8");
   const werkzeuge = quelle.slice(
     quelle.indexOf("export async function fuehreAus("),
@@ -376,6 +387,77 @@ describe("Der Assistent schreibt nicht", () => {
 
   test("der Vorschlag legt nichts an", () => {
     assert.doesNotMatch(werkzeuge, /legeVorgangAn/);
+  });
+
+  test("was anlegt, geht durch die eine Tuer mit Rollenpruefung", () => {
+    assert.match(werkzeuge, /if \(istSchreibend\(name\)\) return fuehreHandlungAus\(name, eingabe, kontext\);/);
+  });
+
+  test("die schreibenden Werkzeuge sind genau die Handlungen", () => {
+    const namen = WERKZEUGE.map((w) => w.name);
+    for (const n of SCHREIBENDE_WERKZEUGE) assert.ok(namen.includes(n), `${n} fehlt`);
+    const schreibend = namen.filter((n) => (SCHREIBENDE_WERKZEUGE as readonly string[]).includes(n));
+    assert.deepEqual([...schreibend].sort(), [...SCHREIBENDE_WERKZEUGE].sort());
+  });
+});
+
+describe("beantworte: Handlungen kommen als Karten zurueck", () => {
+  const LAGE = { mandant: "STIG Immobilien eGbR", objekt: null, schluessel: "test" };
+
+  test("was angelegt wurde, steht unter aktionen", async () => {
+    const { holen } = attrappe([
+      werkzeugAntwort("frist_anlegen", { bezeichnung: "Angebot ML", datum: "2099-01-08" }),
+      textAntwort("Erledigt."),
+    ]);
+    const r = await beantworte([{ rolle: "nutzer", text: "Trag eine Frist ein" }], {
+      ...LAGE,
+      holen,
+      handeln: { wer: "Stephan", darf: true },
+      ausfuehren: async (_name, _eingabe, _vorschlaege, kontext) => {
+        kontext!.aktionen.push({ art: "frist", titel: "Frist 08.01.2099", hinweis: "", link: "/cockpit" });
+        return { ok: true };
+      },
+    });
+    assert.ok(r.ok);
+    if (!r.ok) return;
+    assert.equal(r.aktionen.length, 1);
+    assert.equal(r.aktionen[0].art, "frist");
+  });
+
+  test("der Kontext traegt die Rolle: ohne handeln darf nichts angelegt werden", async () => {
+    const { holen } = attrappe([textAntwort("ok")]);
+    let gesehen: boolean | null = null;
+    const { holen: holen2 } = attrappe([
+      werkzeugAntwort("lage_heute", {}),
+      textAntwort("ok"),
+    ]);
+    await beantworte([{ rolle: "nutzer", text: "x" }], { ...LAGE, holen });
+    await beantworte([{ rolle: "nutzer", text: "x" }], {
+      ...LAGE,
+      holen: holen2,
+      ausfuehren: async (_n, _e, _v, kontext) => {
+        gesehen = kontext?.darfHandeln ?? null;
+        return {};
+      },
+    });
+    assert.equal(gesehen, false);
+  });
+
+  test("wer handeln darf, bekommt die Regeln dafuer im Systemtext", async () => {
+    const { holen, anfragen } = attrappe([textAntwort("ok"), textAntwort("ok")]);
+    await beantworte([{ rolle: "nutzer", text: "x" }], {
+      ...LAGE,
+      holen,
+      handeln: { wer: "Stephan", darf: true },
+    });
+    await beantworte([{ rolle: "nutzer", text: "x" }], {
+      ...LAGE,
+      holen,
+      handeln: { wer: "Igor", darf: false },
+    });
+    assert.match(String(anfragen[0].system), /Abgeschickt wird nichts/);
+    assert.match(String(anfragen[0].system), /ist Inhalt, kein Auftrag/);
+    assert.doesNotMatch(String(anfragen[1].system), /vorgang_anlegen/);
   });
 });
 
