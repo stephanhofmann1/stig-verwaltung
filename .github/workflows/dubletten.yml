@@ -5,6 +5,10 @@ name: Doppelbuchungen bereinigen
 # Nur von Hand. Erst "probe" laufen lassen und die Zahlen lesen, dann
 # "ausfuehren" -- das sichert vorher die ganze Datenbank auf dem Server
 # (sicherungen/). Das Protokoll enthält nur Zahlen, keine Namen.
+#
+# "einzeln-probe" / "einzeln" entfernen genau eine Buchung (ID im Feld
+# "entfaellt"), die die Regel nicht erkennt -- nur wenn es genau einen
+# Zwilling mit gleichem Konto, Tag und Betrag gibt und an ihr nichts hängt.
 
 on:
   workflow_dispatch:
@@ -13,8 +17,13 @@ on:
         description: "probe = nur zählen, ausfuehren = sichern und bereinigen"
         required: true
         type: choice
-        options: [probe, ausfuehren]
+        options: [probe, ausfuehren, einzeln-probe, einzeln]
         default: probe
+      entfaellt:
+        description: "nur für einzeln: ID der doppelten Buchung"
+        required: false
+        type: string
+        default: ""
 
 concurrency:
   group: einspielen
@@ -45,9 +54,14 @@ jobs:
       - name: Bereinigen (${{ inputs.modus }})
         env:
           MODUS: ${{ inputs.modus }}
+          ENTFAELLT: ${{ inputs.entfaellt }}
         run: |
           set -euo pipefail
-          case "$MODUS" in probe|ausfuehren) ;; *) exit 1;; esac
+          case "$MODUS" in probe|ausfuehren|einzeln-probe|einzeln) ;; *) exit 1;; esac
+          if [ -n "$ENTFAELLT" ]; then
+            [[ "$ENTFAELLT" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] \
+              || { echo "::error::entfaellt ist keine Buchungs-ID."; exit 1; }
+          fi
           scp -q dubletten.sh root@78.47.196.190:/opt/stig/dubletten.sh
-          ssh root@78.47.196.190 "cd /opt/stig && MODUS=$MODUS bash dubletten.sh" | tee /tmp/d.log
+          ssh root@78.47.196.190 "cd /opt/stig && MODUS=$MODUS ENTFAELLT=$ENTFAELLT bash dubletten.sh" | tee /tmp/d.log
           grep -q '^DUBLETTEN-VOLLSTAENDIG$' /tmp/d.log || { echo "::error::Nicht zu Ende gelaufen."; exit 1; }
