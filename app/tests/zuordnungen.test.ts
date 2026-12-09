@@ -97,3 +97,26 @@ describe("Der Rückweg", () => {
     assert.match(route, /status: 404/);
   });
 });
+
+describe("Gezielt nachsehen (09.12.2026)", () => {
+  // Anlass: Amazon-Rechnungen waren fremden Abbuchungen zugeschlagen,
+  // die richtige Abbuchung blieb offen. Ohne Filter zeigte die Liste nur
+  // die jüngsten 300 Zuordnungen -- ältere fand man nicht.
+  test("nach Beleg und nach Bewegung filterbar", () => {
+    assert.match(route, /searchParams\.get\("beleg"\)/);
+    assert.match(route, /searchParams\.get\("buchung"\)/);
+    assert.match(route, /bb\.beleg_id = \$2::uuid/);
+    assert.match(route, /bb\.buchung_id = \$3::uuid/);
+  });
+
+  test("nur IDs werden angenommen, und sie gehen als Parameter", () => {
+    assert.match(route, /UUID\.test\(belegFilter\)/);
+    assert.match(route, /UUID\.test\(buchungFilter\)/);
+    assert.match(route, /\[grenze, belegFilter \|\| null, buchungFilter \|\| null\]/);
+    assert.doesNotMatch(route, /\$\{belegFilter\}|\$\{buchungFilter\}/);
+  });
+
+  test("die Bewegung ist mit ihrer ID dabei", () => {
+    assert.match(route, /bu\.id AS buchung_id/);
+  });
+});

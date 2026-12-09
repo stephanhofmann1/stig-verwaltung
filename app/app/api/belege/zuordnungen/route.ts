@@ -29,6 +29,16 @@ export async function GET(anfrage: Request) {
   const roh = Number(url.searchParams.get("grenze") ?? "60");
   const grenze = Number.isFinite(roh) ? Math.min(Math.max(roh, 1), 300) : 60;
 
+  // Gezielt nachsehen: Wohin ist dieser Beleg gebucht, was liegt auf
+  // dieser Bewegung? Ohne Filter sieht man nur die jüngsten Zuordnungen --
+  // eine ältere falsche Zuordnung fände man so nie.
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const belegFilter = url.searchParams.get("beleg");
+  const buchungFilter = url.searchParams.get("buchung");
+  if ((belegFilter && !UUID.test(belegFilter)) || (buchungFilter && !UUID.test(buchungFilter))) {
+    return NextResponse.json({ fehler: "beleg und buchung müssen IDs sein." }, { status: 400 });
+  }
+
   const zeilen = await query<{
     id: string;
     betrag: string;
@@ -39,6 +49,7 @@ export async function GET(anfrage: Request) {
     buchung_betrag: string;
     absender: string | null;
     verwendungszweck: string | null;
+    buchung_id: string;
     beleg_id: string;
     dateiname: string | null;
     aussteller: string | null;
@@ -49,14 +60,17 @@ export async function GET(anfrage: Request) {
             bb.angelegt_am::text,
             bu.buchungstag::text, bu.betrag::text AS buchung_betrag,
             bu.absender, bu.verwendungszweck,
+            bu.id AS buchung_id,
             bg.id AS beleg_id, bg.dateiname, bg.aussteller, bg.belegnummer,
             bg.belegdatum::text
        FROM belegbuchung bb
        JOIN buchung bu ON bu.id = bb.buchung_id
        JOIN beleg   bg ON bg.id = bb.beleg_id
+      WHERE ($2::uuid IS NULL OR bb.beleg_id = $2::uuid)
+        AND ($3::uuid IS NULL OR bb.buchung_id = $3::uuid)
       ORDER BY bb.angelegt_am DESC
       LIMIT $1`,
-    [grenze],
+    [grenze, belegFilter || null, buchungFilter || null],
   );
   return NextResponse.json({ zuordnungen: zeilen });
 }
