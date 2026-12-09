@@ -54,6 +54,8 @@ interface Felder {
   kostenart?: string | null;
   /** "ja" | "nein" | "" -- leer heisst ungeklärt, nicht "nein". */
   umlagefaehig?: string | null;
+  /** Bezahlt nicht über ein Konto der Gesellschaft, sondern von ... (db/049). */
+  bezahlt_ausserhalb?: string | null;
 }
 
 function sauberName(n: string): string {
@@ -368,8 +370,9 @@ export async function POST(req: Request) {
     const [b] = await query<{ id: string }>(
       `INSERT INTO beleg (art, richtung, aussteller, belegnummer, belegdatum,
                           betrag_brutto, dateiname, ablage_pfad, notizen,
-                          objekt_id, kostenart, umlagefaehig, anlagegut)
-       VALUES ($1,'eingang',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+                          objekt_id, kostenart, umlagefaehig, anlagegut,
+                          bezahlt_ausserhalb)
+       VALUES ($1,'eingang',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
        RETURNING id`,
       [
         art,
@@ -387,6 +390,7 @@ export async function POST(req: Request) {
         // sie gehören in die Liste der Anlagegüter, nicht in die
         // sofort abziehbaren Werbungskosten.
         befund.kostenart === "anschaffung" ? true : null,
+        text(eingabe.bezahlt_ausserhalb, 300),
       ],
     );
 
