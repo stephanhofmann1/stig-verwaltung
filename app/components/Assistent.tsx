@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { gliedere } from "@/lib/kitext";
 import { useSpracheingabe } from "./Spracheingabe";
@@ -21,6 +21,11 @@ import {
  * Verweisen in die Verwaltung. Schlaegt er einen Vorgang vor, erscheint
  * darunter eine Karte; ein Klick oeffnet das Fenster "Neuer Vorgang"
  * (components/NeuerVorgang.tsx) mit allem schon ausgefuellt.
+ *
+ * Seit 09.12.2026 handelt er auf Auftrag (lib/assistent-handlungen.ts).
+ * Was er angelegt hat, steht als Karte mit Link unter der Antwort --
+ * Vorgang, Entwurf, Brief im Postausgang, Frist. Abgeschickt ist damit
+ * nichts; das zeigt jede Karte in ihrem Hinweis.
  *
  * Das Gespraech bleibt fuer die Dauer der Sitzung im Browser
  * (sessionStorage), damit ein Seitenwechsel es nicht loescht. Auf dem
@@ -45,10 +50,19 @@ export interface Vorschlag {
   hinweis: string;
 }
 
+/** Was der Assistent angelegt hat, wie es vom Server kommt (lib/assistent-handlungen.ts). */
+export interface Aktion {
+  art: "vorgang" | "entwurf" | "brief" | "frist";
+  titel: string;
+  hinweis: string;
+  link: string;
+}
+
 interface Eintrag {
   rolle: "nutzer" | "assistent";
   text: string;
   vorschlaege?: Vorschlag[];
+  aktionen?: Aktion[];
   fehler?: boolean;
 }
 
@@ -59,6 +73,13 @@ const ANREGUNGEN = [
   "Fasse die offenen Vorgänge zusammen",
 ];
 
+const AKTION_ART: Record<Aktion["art"], string> = {
+  vorgang: "Vorgang angelegt",
+  entwurf: "Entwurf bereit",
+  brief: "Brief im Postausgang",
+  frist: "Frist eingetragen",
+};
+
 /** Oeffnet das Fenster "Neuer Vorgang" -- leer oder mit einem Vorschlag. */
 export function oeffneNeuenVorgang(vorschlag?: Vorschlag) {
   window.dispatchEvent(new CustomEvent("neuer-vorgang", { detail: vorschlag ?? null }));
@@ -66,6 +87,7 @@ export function oeffneNeuenVorgang(vorschlag?: Vorschlag) {
 
 export function Assistent() {
   const pfad = usePathname();
+  const router = useRouter();
   const [offen, setOffen] = useState(false);
   const [verlauf, setVerlauf] = useState<Eintrag[]>([]);
   const [eingabe, setEingabe] = useState("");
@@ -156,11 +178,17 @@ export function Assistent() {
         }),
       });
       const d = (await r.json().catch(() => null)) as
-        | { ok: true; text: string; vorschlaege: Vorschlag[] }
+        | { ok: true; text: string; vorschlaege: Vorschlag[]; aktionen?: Aktion[] }
         | { ok: false; fehler: string }
         | null;
       if (d && d.ok) {
-        setVerlauf((v) => [...v, { rolle: "assistent", text: d.text, vorschlaege: d.vorschlaege }]);
+        setVerlauf((v) => [
+          ...v,
+          { rolle: "assistent", text: d.text, vorschlaege: d.vorschlaege, aktionen: d.aktionen },
+        ]);
+        // Hat er etwas angelegt, zeigt die Seite dahinter es sofort --
+        // sonst stuende im Cockpit noch der alte Stand.
+        if (d.aktionen && d.aktionen.length > 0) router.refresh();
       } else {
         setVerlauf((v) => [
           ...v,
@@ -230,9 +258,10 @@ export function Assistent() {
               </span>
               <p className="assistent-start-titel">Wobei kann ich helfen?</p>
               <p className="hinweis">
-                Frag nach Mietern, Zahlungen, Fristen oder Vorgängen — oder
-                beschreib, was angestoßen werden soll. Ich ändere nichts und
-                schicke nichts ab.
+                Frag nach Mietern, Zahlungen, Fristen, Akten oder Vorgängen —
+                oder gib mir einen Auftrag: Ich lege Vorgänge, Antworten,
+                Briefe und Fristen an. Abgeschickt wird nichts ohne deine
+                Freigabe.
               </p>
               <div className="assistent-anregungen">
                 {ANREGUNGEN.map((a) => (
@@ -265,6 +294,9 @@ export function Assistent() {
                   data-fehler={e.fehler ? "ja" : undefined}
                 >
                   <KiText text={e.text} beimKlick={() => setOffen(false)} />
+                  {e.aktionen?.map((a, j) => (
+                    <AktionKarte key={`a${j}`} aktion={a} beimKlick={() => setOffen(false)} />
+                  ))}
                   {e.vorschlaege?.map((v, j) => (
                     <VorschlagKarte
                       key={j}
@@ -299,7 +331,7 @@ export function Assistent() {
             ref={feld}
             value={eingabe}
             rows={1}
-            placeholder="Frag etwas oder beschreib einen Vorgang …"
+            placeholder="Frag etwas oder gib einen Auftrag …"
             aria-label="Frage an den Assistenten"
             onChange={(e) => setEingabe(e.target.value)}
             onKeyDown={(e) => {
@@ -332,6 +364,27 @@ export function Assistent() {
         </form>
       </aside>
     </>
+  );
+}
+
+/**
+ * Die Karte fuer etwas, das der Assistent angelegt hat. Der Link fuehrt
+ * dorthin, wo es geprueft und freigegeben wird. Nur Pfade innerhalb der
+ * Verwaltung -- was der Server liefert, beginnt mit "/".
+ */
+function AktionKarte({ aktion, beimKlick }: { aktion: Aktion; beimKlick: () => void }) {
+  const intern = aktion.link.startsWith("/") && !aktion.link.startsWith("//");
+  return (
+    <div className="assistent-vorschlag" data-art="erledigt">
+      <span className="assistent-vorschlag-art">{AKTION_ART[aktion.art] ?? "Erledigt"}</span>
+      <strong>{aktion.titel}</strong>
+      <span className="hinweis">{aktion.hinweis}</span>
+      {intern && (
+        <Link href={aktion.link} className="knopf" data-art="still" onClick={beimKlick}>
+          Öffnen
+        </Link>
+      )}
+    </div>
   );
 }
 

@@ -2744,6 +2744,14 @@ button.assistent-zu {
   color: var(--akzent);
 }
 .assistent-vorschlag button { margin-top: var(--abstand-2); min-height: 2rem; font-size: var(--t-klein); }
+/* Etwas, das der Assistent angelegt hat (09.12.2026): gruene Marke, Link als Knopf. */
+.assistent-vorschlag[data-art="erledigt"] .assistent-vorschlag-art { color: var(--gut); }
+.assistent-vorschlag .knopf {
+  margin-top: var(--abstand-2);
+  min-height: 2rem;
+  font-size: var(--t-klein);
+  text-decoration: none;
+}
 
 /* Waehrend die Antwort entsteht: drei Punkte, wie in Nachrichten. */
 .assistent-denkt {

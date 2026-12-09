@@ -16,6 +16,9 @@ export const dynamic = "force-dynamic";
  * Der Verlauf kommt vom Browser und wird hier nur als Text genommen: Wer
  * was gefragt hat, entscheidet nichts -- jedes Werkzeug liest unter der
  * Zeilensicherheit der Sitzung, nicht unter dem, was im Verlauf steht.
+ *
+ * Ob der Assistent handeln darf (anlegen, entwerfen), entscheidet die
+ * Rolle der Sitzung, nicht der Verlauf: nur die Verwaltung.
  */
 export async function POST(req: Request) {
   const sitzung = await angemeldeteSitzung();
@@ -49,6 +52,7 @@ export async function POST(req: Request) {
   const ergebnis = await beantworte(verlauf, {
     mandant,
     objekt: sicht.gewaehlt ? { id: sicht.gewaehlt.id, name: sicht.gewaehlt.name } : null,
+    handeln: { wer: sitzung.name, darf: sitzung.rolle === "verwalter" },
   });
   return NextResponse.json(ergebnis);
 }
