@@ -2,6 +2,14 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { pruefeSitzung, COOKIE_NAME, type Rolle } from "@/lib/sitzung";
 import { KEKS_GESAMT, NUR_LESEN } from "@/lib/gesamtsicht";
+import {
+  KOPF_GESAMT,
+  KOPF_GEWECHSELT,
+  KOPF_MANDANT,
+  MANDANT_GEWECHSELT,
+  ohneVergleich,
+  weichtAb,
+} from "@/lib/mandantwaechter";
 
 /**
  * Nichts ist ohne Anmeldung erreichbar.
@@ -204,6 +212,39 @@ export function proxy(req: NextRequest) {
     ziel.pathname = sitzung.rolle === "mieter" ? "/mieter" : "/cockpit";
     ziel.search = "";
     return NextResponse.redirect(ziel);
+  }
+
+  /*
+    Das Fenster sagt, in welchem Bereich es gebaut wurde (lib/
+    mandantwaechter.ts). Steht das Cookie inzwischen woanders -- weil in
+    einem anderen Fenster gewechselt wurde --, läuft die Anfrage nicht im
+    falschen Bereich, sondern kommt mit einer Marke zurück. Der Wächter
+    im Browser stellt den Bereich wieder her und schickt sie noch einmal.
+
+    Vor der Gesamtsicht-Prüfung: Hat ein anderes Fenster die Gesamtsicht
+    eingeschaltet, ist das für dieses Fenster derselbe Fall -- es wollte
+    schreiben, und die Antwort soll nicht "nur lesen" sein, sondern "der
+    Bereich ist woanders".
+
+    Ohne die Kopfzeile ändert sich nichts. Ein Aufruf von außen, ein
+    Lesezeichen, ein Download über einen Link laufen wie bisher im
+    Bereich des Cookies.
+  */
+  const fenster = req.headers.get(KOPF_MANDANT);
+  if (
+    fenster &&
+    !ohneVergleich(pfad) &&
+    weichtAb({
+      fenster,
+      fensterGesamt: req.headers.get(KOPF_GESAMT) === "1",
+      cookie: sitzung.mandant,
+      cookieGesamt: req.cookies.get(KEKS_GESAMT)?.value === "1",
+    })
+  ) {
+    return NextResponse.json(
+      { ok: false, fehler: MANDANT_GEWECHSELT },
+      { status: 409, headers: { [KOPF_GEWECHSELT]: "1" } },
+    );
   }
 
   /*

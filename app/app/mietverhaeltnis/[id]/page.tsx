@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { anderswoGefunden } from "@/lib/anderswo";
+import { AnderemBereich } from "@/components/AnderemBereich";
 import { one, query } from "@/lib/db";
 import { heuteIso, tag } from "@/lib/formate";
 import { KURZLISTE_GRENZE, vorgaengeZumMietverhaeltnis } from "@/lib/vorgangsliste";
@@ -156,7 +158,13 @@ export default async function Mietverhaeltnisseite({
       WHERE mv.id = $1`,
     [id],
   );
-  if (!kopf) notFound();
+  if (!kopf) {
+    // Liegt es in einem anderen Bereich dieses Kontos, wird der Wechsel
+    // angeboten statt "Nichts gefunden" (lib/anderswo.ts).
+    const anderswo = await anderswoGefunden("mietverhaeltnis", id);
+    if (anderswo) return <AnderemBereich {...anderswo} />;
+    notFound();
+  }
 
   const [emails, nummern, anpassungen, kuendigung, soll, kautionseingaenge] =
     await Promise.all([

@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { anderswoGefunden } from "@/lib/anderswo";
+import { AnderemBereich } from "@/components/AnderemBereich";
 import { one, query } from "@/lib/db";
 import { KATEGORIE_LABEL, STATUS_LABEL } from "@/lib/typen";
 import type { Kategorie, VorgangStatus } from "@/lib/typen";
@@ -210,7 +212,13 @@ export default async function Vorgangsakte({
       WHERE v.id = $1`,
     [id],
   );
-  if (!kopf) notFound();
+  if (!kopf) {
+    // Liegt er in einem anderen Bereich dieses Kontos, wird der Wechsel
+    // angeboten statt "Nichts gefunden" (lib/anderswo.ts).
+    const anderswo = await anderswoGefunden("vorgang", id);
+    if (anderswo) return <AnderemBereich {...anderswo} />;
+    notFound();
+  }
 
   const schriftstuecke = await query<{
     id: string;

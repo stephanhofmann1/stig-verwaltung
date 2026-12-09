@@ -10,6 +10,7 @@ import { zugaengeFuer } from "@/lib/zugang";
 import { KEKS_GESAMT } from "@/lib/gesamtsicht";
 import { cookies } from "next/headers";
 import { MandantWahl } from "@/components/MandantWahl";
+import { MandantWaechter } from "@/components/MandantWaechter";
 import { ObjektWahl } from "@/components/ObjektWahl";
 import { objektSicht } from "@/lib/objektsicht";
 import { Assistent } from "@/components/Assistent";
@@ -198,6 +199,15 @@ export default async function RootLayout({
               }))}
               gesamt={gesamt}
             />
+            {/*
+              Nur wer zwischen Bereichen wechseln kann, braucht den
+              Wächter: Er hält dieses Fenster in dem Bereich, den die
+              Kopfzeile gerade nennt, auch wenn ein anderes Fenster
+              inzwischen gewechselt hat (lib/mandantwaechter.ts).
+            */}
+            {aktiv && zugaenge.length > 1 && (
+              <MandantWaechter mandant={aktiv.mandant} gesamt={gesamt} />
+            )}
             <ObjektWahl objekte={sicht.objekte} gewaehlt={sicht.gewaehlt} />
             <Navi benutzer={benutzer} />
           </div>

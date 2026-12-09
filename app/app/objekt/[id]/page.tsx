@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { anderswoGefunden } from "@/lib/anderswo";
+import { AnderemBereich } from "@/components/AnderemBereich";
 import { one, query } from "@/lib/db";
 import { heuteIso, tag } from "@/lib/formate";
 import { KURZLISTE_GRENZE, offeneVorgaengeZumObjekt } from "@/lib/vorgangsliste";
@@ -80,7 +82,13 @@ export default async function Objektseite({
        FROM objekt WHERE id = $1`,
     [id],
   );
-  if (!kopf) notFound();
+  if (!kopf) {
+    // Liegt es in einem anderen Bereich dieses Kontos, wird der Wechsel
+    // angeboten statt "Nichts gefunden" (lib/anderswo.ts).
+    const anderswo = await anderswoGefunden("objekt", id);
+    if (anderswo) return <AnderemBereich {...anderswo} />;
+    notFound();
+  }
 
   const einheiten = await einheitenDesObjekts(id);
   const zahlen = objektKennzahlen(einheiten);
