@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { anderswoGefunden } from "@/lib/anderswo";
+import { AnderemBereich } from "@/components/AnderemBereich";
 import { one, query } from "@/lib/db";
 import { heuteIso, tag } from "@/lib/formate";
 import { KURZLISTE_GRENZE, vorgaengeZurEinheit } from "@/lib/vorgangsliste";
@@ -117,7 +119,13 @@ export default async function Einheitenseite({
       WHERE e.id = $1`,
     [id],
   );
-  if (!kopf) notFound();
+  if (!kopf) {
+    // Liegt sie in einem anderen Bereich dieses Kontos, wird der Wechsel
+    // angeboten statt "Nichts gefunden" (lib/anderswo.ts).
+    const anderswo = await anderswoGefunden("einheit", id);
+    if (anderswo) return <AnderemBereich {...anderswo} />;
+    notFound();
+  }
 
   // Die ganze Geschichte, auch beendete Mietverhältnisse. Zwei Mietstände
   // je Zeile: der zum Einzug und der zuletzt gültige -- daran liest man
