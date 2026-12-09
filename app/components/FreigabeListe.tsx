@@ -46,6 +46,9 @@ interface Entwurf {
   koerper_text: string;
   angelegt_am: string;
   an_emails: string[];
+  /** 'whatsapp' mit an_telefon, sonst Mail (09.12.2026). */
+  kanal: string;
+  an_telefon: string | null;
   verfasst_von: "agent" | "mensch" | null;
   agent_notiz: string | null;
   vorgang_id: string;
@@ -89,7 +92,7 @@ function vorschau(text: string): string {
 
 export async function FreigabeListe() {
   const entwuerfe = await query<Entwurf>(`
-    SELECT n.id, n.betreff, n.koerper_text, n.an_emails, n.angelegt_am,
+    SELECT n.id, n.betreff, n.koerper_text, n.an_emails, n.kanal, n.an_telefon, n.angelegt_am,
            n.verfasst_von, n.agent_notiz,
            n.entwurf_quelle, n.entwurf_modell, n.entwurf_fassung_nr,
            v.id AS vorgang_id, v.nummer AS vorgang_nummer,
@@ -164,7 +167,11 @@ export async function FreigabeListe() {
                 <span className="betreff">{e.vorgang_betreff}</span>
                 <span className="zeit">{seit(e.angelegt_am)}</span>
                 <span className="unterzeile">
-                  <span>An: {e.an_emails.join(", ")}</span>
+                  <span>
+                    {e.kanal === "whatsapp"
+                      ? `WhatsApp an ${e.an_telefon ?? "?"}`
+                      : `An: ${e.an_emails.join(", ")}`}
+                  </span>
                   {e.heikel && (
                     <span className="marker" data-art="heikel">
                       heikel
@@ -180,6 +187,7 @@ export async function FreigabeListe() {
             betreff={e.betreff}
             koerper={e.koerper_text}
             empfaenger={e.an_emails}
+            whatsapp={e.kanal === "whatsapp" ? e.an_telefon : null}
             verfasstVon={e.verfasst_von}
             notiz={e.agent_notiz}
             vorgang={{

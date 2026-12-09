@@ -1170,6 +1170,22 @@ td.betrag { font-weight: 500; }
 .entwurf-kopf a { color: var(--fg); font-weight: var(--g-kopf); font-size: var(--t-grund); }
 .entwurf-kopf a:hover { color: var(--akzent); }
 .entwurf-kopf strong { color: var(--fg-still); font-weight: 500; margin-right: 0.25rem; }
+/* WhatsApp-Entwurf (09.12.2026): statt des Adressfelds die Nummer, mit
+   einem grünen Punkt als Kanalzeichen -- kein Logo, keine Markenfarbe. */
+.entwurf-whatsapp {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--fg-still);
+  font-weight: 500;
+}
+.entwurf-whatsapp::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--gut);
+}
 
 .entwurf textarea {
   width: 100%;

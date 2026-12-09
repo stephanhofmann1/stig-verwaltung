@@ -90,6 +90,8 @@ interface Eintrag extends NachrichtDaten {
   status: string;
   betreff: string;
   agent_notiz: string | null;
+  /** Nur WhatsApp (db/048): an welche Nummer der Entwurf geht. */
+  an_telefon: string | null;
 }
 
 /** Eine Zeile des Entscheidungsprotokolls. */
@@ -230,9 +232,10 @@ export default async function Vorgangsakte({
 
   const [eintraege, protokoll, mietverhaeltnis, auswahl] = await Promise.all([
     query<Eintrag>(
-      `SELECT id, richtung, status, kanal, von_email, von_name, an_emails,
+      `SELECT id, richtung, status, kanal, an_telefon, von_email, von_name, an_emails,
               betreff, koerper_text, verfasst_von, agent_notiz,
-              empfangen_am, gesendet_am, angelegt_am
+              empfangen_am, gesendet_am, angelegt_am,
+              zustellung, zustellung_fehler
          FROM nachricht
         WHERE vorgang_id = $1 AND status <> 'verworfen'
         ORDER BY angelegt_am ASC`,
@@ -409,6 +412,7 @@ export default async function Vorgangsakte({
                   betreff={e.betreff}
                   koerper={e.koerper_text}
                   empfaenger={e.an_emails}
+                  whatsapp={e.kanal === "whatsapp" ? e.an_telefon : null}
                   verfasstVon={e.verfasst_von}
                   notiz={e.agent_notiz}
                 />

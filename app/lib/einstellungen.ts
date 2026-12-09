@@ -103,9 +103,19 @@ export const EINSTELLUNGEN: Einstellung[] = [
   { schluessel: "GITHUB_REPO", gruppe: "Weiterentwicklung", label: "Repository", art: "text",
     beschreibung: "besitzer/name", vorgabe: "stephanhofmann1/stig-verwaltung" },
 
-  // --- Sonstiges -------------------------------------------------------
-  { schluessel: "WHATSAPP_NUMMER", gruppe: "Sonstiges", label: "WhatsApp-Nummer", art: "text",
+  // --- WhatsApp (09.12.2026, lib/whatsapp.ts) ---------------------------
+  { schluessel: "WHATSAPP_NUMMER", gruppe: "WhatsApp", label: "WhatsApp-Nummer", art: "text",
     beschreibung: "Für die wa.me-Links in Antworten an Interessenten, nur Ziffern mit Ländervorwahl." },
+  { schluessel: "WHATSAPP_TELEFON_ID", gruppe: "WhatsApp", label: "Telefonnummer-ID", art: "text",
+    beschreibung: "Aus Meta › WhatsApp › API-Einrichtung (Phone number ID) – nicht die Nummer selbst." },
+  { schluessel: "WHATSAPP_TOKEN", gruppe: "WhatsApp", label: "Zugangsschlüssel", art: "geheim",
+    beschreibung: "Dauerhafter Schlüssel eines Systembenutzers im Meta-Unternehmenskonto. Der Testschlüssel läuft nach 24 Stunden ab." },
+  { schluessel: "WHATSAPP_APP_GEHEIMNIS", gruppe: "WhatsApp", label: "App-Geheimschlüssel", art: "geheim",
+    beschreibung: "Aus Meta › App-Einstellungen › Allgemein. Damit prüft das Portal, dass Nachrichten wirklich von Meta kommen." },
+  { schluessel: "WHATSAPP_PRUEFWORT", gruppe: "WhatsApp", label: "Prüfwort für den Webhook", art: "geheim",
+    beschreibung: "Frei gewählt. Dasselbe Wort bei Meta unter Webhooks als „Verify token“ eintragen; Adresse: https://stig-immobilien.de/api/whatsapp/webhook" },
+  { schluessel: "WHATSAPP_API_VERSION", gruppe: "WhatsApp", label: "Version der Schnittstelle", art: "text",
+    beschreibung: "Leer = Vorgabe der Anwendung.", vorgabe: "v25.0" },
 ];
 
 const NACH_SCHLUESSEL = new Map(EINSTELLUNGEN.map((e) => [e.schluessel, e]));

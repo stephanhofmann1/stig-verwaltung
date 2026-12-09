@@ -14,6 +14,9 @@ import { KEKS_GESAMT, NUR_LESEN } from "@/lib/gesamtsicht";
  *   /anmelden            — die Anmeldeseite selbst
  *   /api/anmelden        — dito
  *   /api/mail/eingang    — Maileingang, abgesichert über EINGANG_SCHLUESSEL
+ *   /api/whatsapp/webhook — WhatsApp von Meta, abgesichert über die Signatur
+ *                          (WHATSAPP_APP_GEHEIMNIS) und beim Handschlag über
+ *                          das Prüfwort (WHATSAPP_PRUEFWORT)
  *   /api/aufgaben/*      — Zeitsteuerung, abgesichert über AUFGABEN_SCHLUESSEL
  *   /api/oeffentlich/*   — was die Objektwebsite abfragt und einliefert:
  *                          freie Einheiten raus, Anfragen rein. Enthält
@@ -33,6 +36,7 @@ const OFFEN = [
   "/anmelden",
   "/api/anmelden",
   "/api/mail/eingang",
+  "/api/whatsapp/webhook",
   "/api/aufgaben/",
   "/api/oeffentlich/",
   // Mieter haben noch keine Sitzung, wenn sie hier ankommen. Der Schutz

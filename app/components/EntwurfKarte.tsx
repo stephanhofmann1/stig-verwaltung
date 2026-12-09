@@ -41,6 +41,11 @@ interface Props {
   betreff: string;
   koerper: string;
   empfaenger: string[];
+  /**
+   * Nur bei WhatsApp (09.12.2026): die Nummer, an die der Entwurf geht.
+   * Dann gibt es keine Mailadresse, und das Feld "An" ist nicht änderbar.
+   */
+  whatsapp?: string | null;
   verfasstVon: "agent" | "mensch" | null;
   notiz: string | null;
   /** Zeigt zusätzlich den Vorgang an — für die Freigabe-Liste. */
@@ -80,7 +85,7 @@ export function EntwurfKarte(p: Props) {
   // Die Empfaenger koennen in der Karte nachgetragen werden
   // (EmpfaengerFeld). Ohne Empfaenger kann nichts hinausgehen.
   const [empfaenger, setEmpfaenger] = useState<string[]>(p.empfaenger);
-  const ohneEmpfaenger = empfaenger.length === 0;
+  const ohneEmpfaenger = !p.whatsapp && empfaenger.length === 0;
 
   const geaendert = text !== gespeichert;
 
@@ -237,12 +242,16 @@ export function EntwurfKarte(p: Props) {
             {p.vorgang.betreff}
           </a>
         )}
-        <EmpfaengerFeld
-          id={p.id}
-          empfaenger={empfaenger}
-          geaendert={setEmpfaenger}
-          blockiert={busy || laeuft}
-        />
+        {p.whatsapp ? (
+          <span className="entwurf-whatsapp">WhatsApp an {p.whatsapp}</span>
+        ) : (
+          <EmpfaengerFeld
+            id={p.id}
+            empfaenger={empfaenger}
+            geaendert={setEmpfaenger}
+            blockiert={busy || laeuft}
+          />
+        )}
         <span>{p.betreff}</span>
         {/* Die Quelle gehoert in den Kopf und nicht nur ins Aufklappbare:
             "vorgeschrieben" sagte bisher nicht, ob ein Textbaustein oder

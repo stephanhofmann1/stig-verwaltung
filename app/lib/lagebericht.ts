@@ -411,6 +411,7 @@ export async function baueLagebericht(heute = new Date()): Promise<Bericht> {
     behutsam("Bankanbindung", () => bankanbindung(heute), leer("Bankanbindung")),
     behutsam("Freigaben", freigaben, leer("Zur Freigabe")),
     behutsam("Bereitschaft", bereitschaftAbschnitt, leer("")),
+    behutsam("WhatsApp", whatsappAbschnitt, leer("WhatsApp")),
   ]);
 
   const abschnitte = teile.map((t) => t.wert);
@@ -461,6 +462,38 @@ export async function baueLagebericht(heute = new Date()): Promise<Bericht> {
     abschnitte,
     fehler,
   };
+}
+
+/**
+ * WhatsApp (09.12.2026): Kommt der Webhook noch an?
+ *
+ * Meta meldet zu jeder gesendeten Nachricht "gesendet", meist binnen
+ * Sekunden. Steht an einer Nachricht nach sechs Stunden noch keine
+ * Meldung, erreicht der Webhook das Portal nicht -- und dann kommen auch
+ * die Nachrichten der Mieter nicht an. Ohne diesen Abschnitt fiele das
+ * niemandem auf.
+ */
+async function whatsappAbschnitt(): Promise<Abschnitt> {
+  if (!process.env.WHATSAPP_TOKEN || !process.env.WHATSAPP_TELEFON_ID) return leer("WhatsApp");
+  const [z] = await query<{ ohne: number; fehl: number }>(
+    `SELECT count(*) FILTER (WHERE zustellung IS NULL
+                               AND gesendet_am < now() - interval '6 hours'
+                               AND gesendet_am > now() - interval '7 days')::int AS ohne,
+            count(*) FILTER (WHERE zustellung = 'fehlgeschlagen'
+                               AND coalesce(zustellung_am, gesendet_am) > now() - interval '7 days')::int AS fehl
+       FROM nachricht
+      WHERE kanal = 'whatsapp' AND richtung = 'aus' AND status = 'gesendet'`,
+  );
+  const zeilen: string[] = [];
+  if ((z?.ohne ?? 0) > 0) {
+    zeilen.push(
+      `${z.ohne} gesendete WhatsApp-Nachricht(en) seit über sechs Stunden ohne Meldung von Meta – kommt der Webhook an?`,
+    );
+  }
+  if ((z?.fehl ?? 0) > 0) {
+    zeilen.push(`${z.fehl} WhatsApp-Nachricht(en) nicht zugestellt – in der Akte prüfen.`);
+  }
+  return { titel: "WhatsApp", zeilen, dringend: zeilen.length > 0 };
 }
 
 function leer(titel: string): Abschnitt {

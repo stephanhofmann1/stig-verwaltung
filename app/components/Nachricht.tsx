@@ -28,7 +28,19 @@ export interface NachrichtDaten {
   empfangen_am: string | null;
   gesendet_am: string | null;
   angelegt_am: string;
+  /** Nur WhatsApp (db/048): Nummer und was Meta zur Zustellung meldet. */
+  an_telefon?: string | null;
+  zustellung?: string | null;
+  zustellung_fehler?: string | null;
 }
+
+/** Was Meta zu einer gesendeten WhatsApp meldet, als Schild. */
+const ZUSTELLUNG: Record<string, { text: string; art: string }> = {
+  gesendet: { text: "gesendet", art: "info" },
+  zugestellt: { text: "zugestellt", art: "gut" },
+  gelesen: { text: "gelesen", art: "gut" },
+  fehlgeschlagen: { text: "nicht zugestellt", art: "fehl" },
+};
 
 export function Nachricht({
   n,
@@ -67,6 +79,15 @@ export function Nachricht({
                 WhatsApp
               </span>
             )}
+            {n.kanal === "whatsapp" && n.richtung === "aus" && n.zustellung && ZUSTELLUNG[n.zustellung] && (
+              <span
+                className="marker"
+                data-art={ZUSTELLUNG[n.zustellung].art}
+                title={n.zustellung_fehler ?? undefined}
+              >
+                {ZUSTELLUNG[n.zustellung].text}
+              </span>
+            )}
             {n.richtung === "aus" && n.verfasst_von === "agent" && (
               <span className="marker" data-art="agent">
                 KI-Entwurf
@@ -85,6 +106,9 @@ export function Nachricht({
           <span className="nachricht-vorschau">{vorschau(n.koerper_text)}</span>
           {n.richtung === "aus" && n.an_emails.length > 0 && (
             <span className="nachricht-an">an {n.an_emails.join(", ")}</span>
+          )}
+          {n.richtung === "aus" && n.an_emails.length === 0 && n.an_telefon && (
+            <span className="nachricht-an">an {n.an_telefon}</span>
           )}
         </span>
       </summary>
