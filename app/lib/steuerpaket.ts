@@ -75,10 +75,26 @@ export interface BelegDatei {
   belegdatum: string | null;
 }
 
+/** Beleg der Gesellschaft, bezahlt ausserhalb ihrer Konten (db/049). */
+export interface AusserhalbZeile {
+  beleg_nr: number;
+  beleg_datei: string;
+  belegdatum: string | null;
+  aussteller: string | null;
+  belegnummer: string | null;
+  betrag: string | null;
+  objekt: string | null;
+  kostenart: string | null;
+  anlagegut: boolean | null;
+  bezahlt_von: string;
+}
+
 export interface Paket {
   jahr: number;
   zeilen: JournalZeile[];
   belege: BelegDatei[];
+  /** Belege ohne Kontobewegung, weil nicht über ein Gesellschaftskonto bezahlt. */
+  ausserhalb?: AusserhalbZeile[];
 }
 
 const BOM = "﻿";
@@ -223,7 +239,65 @@ export async function ladeJournal(jahr: number): Promise<Paket> {
       : null,
   }));
 
-  return { jahr, zeilen, belege };
+  // Belege, die ein Gesellschafter oder ein Dritter bezahlt hat. Sie
+  // haben keine Kontobewegung und tauchten im Journal deshalb nie auf --
+  // gehören aber trotzdem in die Buchhaltung (Anschaffungskosten,
+  // Einlage des Zahlenden). Zugeordnet nach Belegdatum.
+  const extra = await query<{
+    id: string;
+    ablage_pfad: string | null;
+    dateiname: string | null;
+    aussteller: string | null;
+    belegnummer: string | null;
+    belegdatum: string | null;
+    betrag_brutto: string | null;
+    kostenart: string | null;
+    anlagegut: boolean | null;
+    objekt: string | null;
+    bezahlt_ausserhalb: string;
+  }>(
+    `SELECT bg.id, bg.ablage_pfad, bg.dateiname, bg.aussteller, bg.belegnummer,
+            bg.belegdatum::text, bg.betrag_brutto::text, bg.kostenart,
+            bg.anlagegut, o.name AS objekt, bg.bezahlt_ausserhalb
+       FROM beleg bg
+       LEFT JOIN objekt o ON o.id = bg.objekt_id
+      WHERE bg.bezahlt_ausserhalb IS NOT NULL
+        AND date_part('year', bg.belegdatum) = $1
+      ORDER BY bg.belegdatum`,
+    [jahr],
+  );
+  const ausserhalb: AusserhalbZeile[] = [];
+  for (const r of extra) {
+    let nr = nummern.get(r.id);
+    if (nr === undefined) {
+      nr = nummern.size + 1;
+      nummern.set(r.id, nr);
+      if (r.ablage_pfad) {
+        belege.push({
+          nr,
+          beleg_id: r.id,
+          ablage_pfad: r.ablage_pfad,
+          dateiname: r.dateiname ?? `beleg-${nr}`,
+          aussteller: r.aussteller,
+          belegdatum: r.belegdatum,
+        });
+      }
+    }
+    ausserhalb.push({
+      beleg_nr: nr,
+      beleg_datei: belegName(nr, r.dateiname),
+      belegdatum: r.belegdatum,
+      aussteller: r.aussteller,
+      belegnummer: r.belegnummer,
+      betrag: r.betrag_brutto,
+      objekt: r.objekt,
+      kostenart: r.kostenart,
+      anlagegut: r.anlagegut,
+      bezahlt_von: r.bezahlt_ausserhalb,
+    });
+  }
+
+  return { jahr, zeilen, belege, ausserhalb };
 }
 
 /**
@@ -332,21 +406,52 @@ export function ohneBelegCsv(p: Paket): string {
 export function anlagegueterCsv(p: Paket): string {
   return csv(
     ["Beleg-Nr im Paket", "Belegdatei", "Belegdatum", "Aussteller", "Betrag", "Objekt", "Kostenart (Vorschlag)"],
-    p.zeilen
-      .filter((z) => z.anlagegut === true)
-      .map((z) => [
-        z.beleg_nr,
-        z.beleg_datei,
-        z.belegdatum,
-        z.aussteller,
-        betragDe(z.belegbetrag),
-        z.objekt,
-        kostenartText(z.kostenart),
-      ]),
+    [
+      ...p.zeilen
+        .filter((z) => z.anlagegut === true)
+        .map((z) => [
+          z.beleg_nr,
+          z.beleg_datei,
+          z.belegdatum,
+          z.aussteller,
+          betragDe(z.belegbetrag),
+          z.objekt,
+          kostenartText(z.kostenart),
+        ]),
+      ...(p.ausserhalb ?? [])
+        .filter((a) => a.anlagegut === true)
+        .map((a) => [
+          a.beleg_nr,
+          a.beleg_datei,
+          a.belegdatum,
+          a.aussteller,
+          betragDe(a.betrag),
+          a.objekt,
+          `${kostenartText(a.kostenart)} (bezahlt von: ${a.bezahlt_von})`,
+        ]),
+    ],
   );
 }
 
 /** Summen je Kostenart und Objekt -- die Seite, die er zuerst ansieht. */
+export function ausserhalbCsv(p: Paket): string {
+  return csv(
+    ["Beleg-Nr im Paket", "Belegdatei", "Belegdatum", "Aussteller", "Belegnummer", "Betrag", "Objekt", "Kostenart (Vorschlag)", "Anlagegut (Kennzeichen)", "Bezahlt von"],
+    (p.ausserhalb ?? []).map((a) => [
+      a.beleg_nr,
+      a.beleg_datei,
+      a.belegdatum,
+      a.aussteller,
+      a.belegnummer,
+      betragDe(a.betrag),
+      a.objekt,
+      kostenartText(a.kostenart),
+      a.anlagegut === null ? "" : jaNein(a.anlagegut),
+      a.bezahlt_von,
+    ]),
+  );
+}
+
 export function summenCsv(p: Paket): string {
   const eimer = new Map<string, { objekt: string; art: string; n: number; summe: number }>();
   for (const z of p.zeilen) {
@@ -426,6 +531,12 @@ unabhängige Auswertungen desselben Belegs verschiedene Beträge oder Daten
 ergeben. Diese Zeilen sind nicht automatisch zugeordnet worden und
 brauchen einen Blick in den Beleg selbst.
 
+${(p.ausserhalb ?? []).length} Belege der Gesellschaft wurden nicht über ihre Konten
+bezahlt, sondern von einem Gesellschafter oder Dritten (Spalte "Bezahlt
+von"). Sie haben keine Kontobewegung und stehen deshalb nicht im
+Journal, sondern in ausserhalb-der-konten-${p.jahr}.csv. Buchhalterisch
+sind sie in der Regel Einlagen des Zahlenden.
+
 ${z.ohne_beleg} Ausgabenbewegungen haben keinen Beleg. Sie stehen
 vollständig in ohne-beleg-${p.jahr}.csv. Sie sind nicht herausgefiltert,
 sondern ausgewiesen.
@@ -452,6 +563,9 @@ ausgaben-${p.jahr}.csv         nur die Abgänge
 summen-${p.jahr}.csv           Summen je Objekt und Kostenart
 ohne-beleg-${p.jahr}.csv       Ausgaben ohne Beleg
 anlagegueter-${p.jahr}.csv     gekennzeichnete Anschaffungen
+ausserhalb-der-konten-${p.jahr}.csv
+                               Belege, die nicht über ein Konto der
+                               Gesellschaft bezahlt wurden
 belege/                        jeder Einzelbeleg, benannt nach der
                                Spalte "Beleg-Nr im Paket"
 

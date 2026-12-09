@@ -7,6 +7,7 @@ import {
   ausgabenCsv,
   ohneBelegCsv,
   anlagegueterCsv,
+  ausserhalbCsv,
   summenCsv,
   liesmich,
   belegName,
@@ -74,6 +75,10 @@ export async function GET(req: Request) {
     { name: `summen-${jahr}.csv`, inhalt: Buffer.from(summenCsv(paket), "utf8") },
     { name: `ohne-beleg-${jahr}.csv`, inhalt: Buffer.from(ohneBelegCsv(paket), "utf8") },
     { name: `anlagegueter-${jahr}.csv`, inhalt: Buffer.from(anlagegueterCsv(paket), "utf8") },
+    {
+      name: `ausserhalb-der-konten-${jahr}.csv`,
+      inhalt: Buffer.from(ausserhalbCsv(paket), "utf8"),
+    },
     ...paket.belege.map((b) => ({
       name: `belege/${belegName(b.nr, b.dateiname)}`,
       pfad: b.ablage_pfad,

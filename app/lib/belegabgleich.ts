@@ -94,6 +94,8 @@ export async function offeneBelege(): Promise<BelegKandidat[]> {
        -- bestätigter falscher Treffer ist schlimmer als keiner: Er sieht
        -- wie Arbeit aus, die erledigt ist.
        AND bg.abweichung IS NULL
+       -- Ausserhalb der Konten bezahlt (db/049): keine Zahlung zu finden.
+       AND bg.bezahlt_ausserhalb IS NULL
      ORDER BY bg.belegdatum DESC NULLS LAST
   `);
 }
