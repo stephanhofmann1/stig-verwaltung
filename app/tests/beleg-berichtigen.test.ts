@@ -58,3 +58,23 @@ describe("Berichtigen eines Belegs", () => {
     assert.match(route, /UUID\.test\(id\)/);
   });
 });
+
+const liste = readFileSync(new URL("../app/api/belege/route.ts", import.meta.url), "utf8");
+
+describe("Belege finden, um sie zu berichtigen", () => {
+  test("GET ?suche= durchsucht Aussteller, Belegnummer, Dateiname und Betrag", () => {
+    assert.match(liste, /searchParams\.get\("suche"\)/);
+    assert.match(liste, /bg\.aussteller ILIKE \$1 OR bg\.belegnummer ILIKE \$1/);
+    assert.match(liste, /abs\(bg\.betrag_brutto - \$2::numeric\) < 0\.005/);
+  });
+
+  test("die Suche zeigt auch außerhalb bezahlte Belege und ändert nichts", () => {
+    assert.match(liste, /bg\.bezahlt_ausserhalb/);
+    const get = liste.slice(liste.indexOf("export async function GET"), liste.indexOf("export async function POST"));
+    assert.doesNotMatch(get, /UPDATE|INSERT|DELETE/);
+  });
+
+  test("ohne Suche bleibt es bei den Vorschlägen", () => {
+    assert.match(liste, /if \(!suche\) \{\s*return NextResponse\.json\(\{ vorschlaege: await schlageBelegeVor\(\) \}\);/);
+  });
+});
