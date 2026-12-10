@@ -15,15 +15,20 @@ import { useRouter } from "next/navigation";
  *
  * Die Schnittstelle trennt, was fachlich zusammengehoert:
  *
- *   mietverhaeltnis_aendern  ende, kaltmiete, nebenkosten
- *                            -- zieht danach die Sollstellungen nach
+ *   mietverhaeltnis_aendern  beginn, ende, kaltmiete, nebenkosten
+ *                            -- zieht danach die Sollstellungen nach; ein
+ *                               vorverlegter Beginn laesst den
+ *                               Abrechnungsbeginn stehen, damit keine
+ *                               rueckwirkenden Forderungen entstehen
+ *                               (abrechnungNachBeginn in lib/sollstellung.ts)
  *   vertragsdaten_aendern    voller_name, geburtsdatum, geburtsort,
  *                            anschrift_vorher, melde_zusatz,
- *                            vertrag_datum, moeblierungszuschlag, kaution
+ *                            vertrag_datum, moeblierungszuschlag, kaution,
+ *                            notizen
  *                            -- zieht sie nur nach, wenn der
  *                               Moeblierungszuschlag dabei ist; der zaehlt
- *                               in die Sollmiete, die uebrigen sieben
- *                               Felder beruehren kein Geld
+ *                               in die Sollmiete, die uebrigen Felder
+ *                               beruehren kein Geld
  *
  * Hier stehen beide in einem Formular, weil ein Vermieter nicht in
  * Aktionen denkt, sondern in "was muss ich nachtragen". Gespeichert wird
@@ -68,6 +73,7 @@ import { useRouter } from "next/navigation";
 
 /** Der gespeicherte Stand, wie ihn die Seite aus der Datenbank liest. */
 export interface MietverhaeltnisStand {
+  beginn: string | null;
   ende: string | null;
   kaltmiete: string | null;
   nebenkosten: string | null;
@@ -79,6 +85,7 @@ export interface MietverhaeltnisStand {
   vertrag_datum: string | null;
   moeblierungszuschlag: string | null;
   kaution: string | null;
+  notizen: string | null;
 }
 
 interface Props {
@@ -107,13 +114,15 @@ type Gruppe = "miete" | "vertrag";
 interface Feld {
   name: Schluessel;
   titel: string;
-  art: "text" | "datum" | "zahl";
+  /** "langtext" wird ein mehrzeiliges Feld (Notizen). */
+  art: "text" | "langtext" | "datum" | "zahl";
   gruppe: Gruppe;
   platzhalter?: string;
 }
 
 const FELDER: Feld[] = [
   // --- mietverhaeltnis_aendern ---
+  { name: "beginn", titel: "Mietbeginn", art: "datum", gruppe: "miete" },
   { name: "ende", titel: "Ende (Auszug)", art: "datum", gruppe: "miete" },
   { name: "kaltmiete", titel: "Kaltmiete (EUR je Monat)", art: "zahl", gruppe: "miete", platzhalter: "z. B. 420" },
   { name: "nebenkosten", titel: "Nebenkosten (EUR je Monat)", art: "zahl", gruppe: "miete", platzhalter: "z. B. 80" },
@@ -126,6 +135,7 @@ const FELDER: Feld[] = [
   { name: "vertrag_datum", titel: "Vertrag vom", art: "datum", gruppe: "vertrag" },
   { name: "moeblierungszuschlag", titel: "Möblierungszuschlag (EUR je Monat)", art: "zahl", gruppe: "vertrag", platzhalter: "z. B. 50" },
   { name: "kaution", titel: "Kaution (EUR)", art: "zahl", gruppe: "vertrag", platzhalter: "z. B. 840" },
+  { name: "notizen", titel: "Notizen", art: "langtext", gruppe: "vertrag" },
 ];
 
 /**
@@ -170,16 +180,9 @@ const REGELN: Array<{ anfang: string; feld: string | null; grund?: string }> = [
     feld: null,
     grund: "wird aus einheit.bezeichnung abgeleitet (zimmernummer())",
   },
-  {
-    anfang: "Mietbeginn",
-    feld: null,
-    grund: "beginn nimmt keine der beiden Aktionen an",
-  },
-  {
-    anfang: "Einzugsdatum",
-    feld: null,
-    grund: "ist der Mietbeginn, und den nimmt keine der beiden Aktionen an",
-  },
+  { anfang: "Mietbeginn", feld: "Mietbeginn" },
+  // Das Einzugsdatum der Wohnungsgeberbestaetigung ist der Mietbeginn.
+  { anfang: "Einzugsdatum", feld: "Mietbeginn" },
 ];
 
 function regelFuer(eintrag: string) {
@@ -269,10 +272,13 @@ export function MietverhaeltnisBearbeiten(p: Props) {
     if (neu !== (gespeichert ?? "")) aenderungen[f.gruppe][f.name] = neu;
   }
 
-  if (werte.ende !== "" && werte.ende < p.beginn) {
+  // Geprueft wird gegen den Beginn, der nach dem Speichern gilt: den neu
+  // eingetragenen, sonst den gespeicherten.
+  const beginnJetzt = werte.beginn || p.beginn;
+  if (werte.ende !== "" && werte.ende < beginnJetzt) {
     fehlerhaft.push("Das Enddatum liegt vor dem Mietbeginn.");
   }
-  if (werte.geburtsdatum !== "" && werte.geburtsdatum >= p.beginn) {
+  if (werte.geburtsdatum !== "" && werte.geburtsdatum >= beginnJetzt) {
     // Ein Geburtsdatum nach dem Einzug ist ein Tippfehler, und zwar einer,
     // der ungeprueft in den Mietvertrag wandert.
     fehlerhaft.push("Das Geburtsdatum liegt nach dem Mietbeginn.");
@@ -395,15 +401,25 @@ export function MietverhaeltnisBearbeiten(p: Props) {
         {FELDER.filter((f) => f.gruppe === g).map((f) => (
           <label className="feld" key={f.name}>
             {f.titel}
-            <input
-              type={f.art === "datum" ? "date" : "text"}
-              inputMode={f.art === "zahl" ? "decimal" : undefined}
-              value={werte[f.name]}
-              min={f.name === "ende" ? p.beginn : undefined}
-              placeholder={f.platzhalter}
-              onChange={(e) => setzen(f.name, e.target.value)}
-              disabled={blockiert}
-            />
+            {f.art === "langtext" ? (
+              <textarea
+                rows={3}
+                value={werte[f.name]}
+                placeholder={f.platzhalter}
+                onChange={(e) => setzen(f.name, e.target.value)}
+                disabled={blockiert}
+              />
+            ) : (
+              <input
+                type={f.art === "datum" ? "date" : "text"}
+                inputMode={f.art === "zahl" ? "decimal" : undefined}
+                value={werte[f.name]}
+                min={f.name === "ende" ? beginnJetzt : undefined}
+                placeholder={f.platzhalter}
+                onChange={(e) => setzen(f.name, e.target.value)}
+                disabled={blockiert}
+              />
+            )}
           </label>
         ))}
       </div>
@@ -427,8 +443,9 @@ export function MietverhaeltnisBearbeiten(p: Props) {
             Mietverhältnis bearbeiten
           </button>
           <span className="rueckmeldung">
-            Mieterhöhung, Nebenkosten, Auszug und die Vertragsangaben, an
-            denen Mietvertrag und Wohnungsgeberbestätigung hängen.
+            Mietbeginn, Mieterhöhung, Nebenkosten, Auszug, Notizen und die
+            Vertragsangaben, an denen Mietvertrag und
+            Wohnungsgeberbestätigung hängen.
           </span>
         </div>
       ) : (
@@ -437,6 +454,12 @@ export function MietverhaeltnisBearbeiten(p: Props) {
             <h2 style={{ fontSize: "1rem" }}>Geld und Laufzeit</h2>
           </div>
           {gruppe("miete")}
+          <p className="erklaerung">
+            Ein früherer Mietbeginn — etwa der echte Vertragsbeginn eines
+            übernommenen Mietverhältnisses — stellt keine Miete rückwirkend
+            in Rechnung: Abgerechnet wird weiter ab demselben Monat wie
+            bisher.
+          </p>
 
           <div className="titelzeile" style={{ marginTop: "1.5rem" }}>
             <h2 style={{ fontSize: "1rem" }}>Vertragsdaten</h2>
