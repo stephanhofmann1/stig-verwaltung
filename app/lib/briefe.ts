@@ -746,6 +746,13 @@ export async function ausEntwurf(nachrichtId: string, wer: string, heute = new D
     [n.vorgang_id],
   );
 
+  const art = artAusVorgang(n.kategorie, n.betreff);
+  // Mahnung und Erinnerung als Einwurf-Einschreiben: Der Zugang muss
+  // sich beweisen lassen, sonst tritt der Verzug im Streit nicht ein.
+  // Vor dem Satz entschieden, weil die Anschrift beim Einschreiben eine
+  // Zeile tiefer steht (Vermerk der Post, siehe lib/briefsatz.ts).
+  const einschreiben = art === "sonstiges" ? "kein" : "einwurf";
+
   const pdf = await setzeBrief({
     absender,
     empfaenger,
@@ -758,17 +765,15 @@ export async function ausEntwurf(nachrichtId: string, wer: string, heute = new D
     betreff: n.betreff.replace(/ -- /g, " – "),
     text: briefText(n.koerper_text),
     unterzeichner: absender[0],
+    einschreiben: einschreiben !== "kein",
   });
 
-  const art = artAusVorgang(n.kategorie, n.betreff);
   return legeAn({
     inhalt: pdf,
     dateiname: `${art}-${heute.toISOString().slice(0, 10)}.pdf`,
     art,
     betreff: n.betreff.replace(/ -- /g, " – "),
-    // Mahnung und Erinnerung als Einwurf-Einschreiben: Der Zugang muss
-    // sich beweisen lassen, sonst tritt der Verzug im Streit nicht ein.
-    einschreiben: art === "sonstiges" ? "kein" : "einwurf",
+    einschreiben,
     farbe: false,
     duplex: true,
     mietverhaeltnisId: mv?.id ?? null,

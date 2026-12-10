@@ -37,6 +37,26 @@ export const ANSCHRIFT_ERSTE_ZEILE = 190;
 export const ANSCHRIFT_ZEILENABSTAND = 12.5;
 export const ANSCHRIFT_MAX_ZEILEN = 6;
 
+/**
+ * Beim Einschreiben steht die Anschrift eine Zeile tiefer.
+ *
+ * LetterXpress druckt den Einschreibevermerk der Post („R“, Barcode,
+ * Datamatrix) ins Anschriftfeld, und zwar etwa 50 bis 67 mm von oben --
+ * also über die Vermerkzone hinaus bis in die erste Zeile der
+ * Anschriftzone. Bei 190 pt (67 mm) verschwand diese Zeile in der Vorschau
+ * von LetterXpress vollständig unter dem Vermerk. Steht dort nur „Frau“,
+ * ist das ein Schönheitsfehler; steht dort der Name, fehlt er auf dem
+ * Umschlag. Eine Zeile tiefer (202,5 pt = 71,4 mm) steht die Anschrift
+ * frei unter dem Vermerk.
+ *
+ * Dafür passen nur noch fünf Zeilen ins Fenster: Die sechste läge bei
+ * 265 pt = 93,5 mm und damit unter dem Fensterrand (90 mm). Ein einfacher
+ * Brief bekommt keinen Vermerk und bleibt, wie er war.
+ */
+export const ANSCHRIFT_ERSTE_ZEILE_EINSCHREIBEN =
+  ANSCHRIFT_ERSTE_ZEILE + ANSCHRIFT_ZEILENABSTAND;
+export const ANSCHRIFT_MAX_ZEILEN_EINSCHREIBEN = 5;
+
 const GRAU = rgb(0.35, 0.35, 0.35);
 const SCHWARZ = rgb(0, 0, 0);
 
@@ -52,6 +72,12 @@ export interface Briefdaten {
   text: string;
   /** Steht unter dem Text, z. B. der Name des Absenders. */
   unterzeichner?: string;
+  /**
+   * Geht der Brief als Einschreiben hinaus? Dann steht die Anschrift eine
+   * Zeile tiefer, unter dem Vermerk der Post (siehe
+   * ANSCHRIFT_ERSTE_ZEILE_EINSCHREIBEN).
+   */
+  einschreiben?: boolean;
 }
 
 /**
@@ -122,10 +148,17 @@ function marken(seite: PDFPage) {
  */
 export async function setzeBrief(d: Briefdaten): Promise<Uint8Array> {
   if (d.empfaenger.length === 0) throw new Error("Der Brief hat keine Anschrift.");
-  if (d.empfaenger.length > ANSCHRIFT_MAX_ZEILEN) {
+  const ersteZeile = d.einschreiben
+    ? ANSCHRIFT_ERSTE_ZEILE_EINSCHREIBEN
+    : ANSCHRIFT_ERSTE_ZEILE;
+  const hoechstens = d.einschreiben
+    ? ANSCHRIFT_MAX_ZEILEN_EINSCHREIBEN
+    : ANSCHRIFT_MAX_ZEILEN;
+  if (d.empfaenger.length > hoechstens) {
     throw new Error(
       `Die Anschrift hat ${d.empfaenger.length} Zeilen; ins Fenster passen ` +
-        `höchstens ${ANSCHRIFT_MAX_ZEILEN}.`,
+        `höchstens ${hoechstens}` +
+        (d.einschreiben ? " (beim Einschreiben steht oben der Vermerk der Post)." : "."),
     );
   }
   if (d.absender.length === 0) throw new Error("Der Brief hat keinen Absender.");
@@ -206,7 +239,7 @@ export async function setzeBrief(d: Briefdaten): Promise<Uint8Array> {
       d.empfaenger.forEach((zeile, n) => {
         seite.drawText(t(zeile), {
           x: RAND_LINKS,
-          y: y(ANSCHRIFT_ERSTE_ZEILE + n * ANSCHRIFT_ZEILENABSTAND),
+          y: y(ersteZeile + n * ANSCHRIFT_ZEILENABSTAND),
           size: 10,
           font: normal,
         });
