@@ -29,7 +29,15 @@ import {
   pruefeAnschrift,
   pruefePdf,
 } from "../lib/briefe";
-import { FENSTER, SEITE, setzeBrief } from "../lib/briefsatz";
+import {
+  ANSCHRIFT_ERSTE_ZEILE,
+  ANSCHRIFT_ERSTE_ZEILE_EINSCHREIBEN,
+  ANSCHRIFT_MAX_ZEILEN_EINSCHREIBEN,
+  ANSCHRIFT_ZEILENABSTAND,
+  FENSTER,
+  SEITE,
+  setzeBrief,
+} from "../lib/briefsatz";
 
 /**
  * Briefversand über LetterXpress.
@@ -236,6 +244,63 @@ describe("Gesetzter Brief", () => {
   test("keine PDF: abgewiesen, ohne zu werfen", async () => {
     const b = await pruefePdf(new TextEncoder().encode("GIF89a"));
     assert.equal(b.ok, false);
+  });
+});
+
+describe("Einschreiben: die Anschrift steht unter dem Vermerk der Post", () => {
+  // LetterXpress druckt den Einschreibevermerk etwa 50 bis 67 mm von oben
+  // ins Anschriftfeld (gemessen in der Vorschau von LetterXpress). Was dort
+  // steht, verschwindet darunter.
+  const VERMERK_UNTEN_MM = 67.5;
+  const mm = (pt: number) => (pt / 72) * 25.4;
+  // Oberkante einer Zeile: Grundlinie minus Versalhöhe (Helvetica 10 pt).
+  const oberkante = (grundlinie: number) => mm(grundlinie - 10 * 0.72);
+  const daten = {
+    absender: ["Vermieterin Muster", "Absenderweg 1", "60000 Frankfurt am Main"],
+    empfaenger: ["Frau", "Erika Mustermann", "Musterweg 1", "12345 Musterstadt"],
+    datum: "23.11.2026",
+    betreff: "Mahnung – Miete EG rechts",
+    text: "Guten Tag Frau Mustermann,\n\ndie Miete ist offen.\n\nMit freundlichen Grüßen",
+    unterzeichner: "Vermieterin Muster",
+  };
+
+  test("an der alten Stelle läge die erste Zeile unter dem Vermerk", () => {
+    assert.ok(oberkante(ANSCHRIFT_ERSTE_ZEILE) < VERMERK_UNTEN_MM);
+  });
+
+  test("eine Zeile tiefer steht sie frei, die fünfte noch im Fenster", () => {
+    assert.ok(oberkante(ANSCHRIFT_ERSTE_ZEILE_EINSCHREIBEN) > VERMERK_UNTEN_MM);
+    const letzte = ANSCHRIFT_ERSTE_ZEILE_EINSCHREIBEN
+      + (ANSCHRIFT_MAX_ZEILEN_EINSCHREIBEN - 1) * ANSCHRIFT_ZEILENABSTAND;
+    assert.ok(letzte <= FENSTER.unten);
+  });
+
+  test("gesetzt und im Fenster wieder gelesen", async () => {
+    const pdf = await setzeBrief({ ...daten, einschreiben: true });
+    assert.deepEqual(await anschriftAusPdf(pdf), daten.empfaenger);
+    const befund = await pruefePdf(pdf);
+    assert.equal(befund.ok, true, befund.grund);
+  });
+
+  test("fünf Zeilen passen, sechs nicht", async () => {
+    const fuenf = ["Frau", "Erika Mustermann", "c/o Muster", "Musterweg 1", "12345 Musterstadt"];
+    const pdf = await setzeBrief({ ...daten, einschreiben: true, empfaenger: fuenf });
+    assert.deepEqual(await anschriftAusPdf(pdf), fuenf);
+    await assert.rejects(
+      setzeBrief({ ...daten, einschreiben: true, empfaenger: ["Frau", ...fuenf] }),
+      /höchstens 5/,
+    );
+  });
+
+  test("ein einfacher Brief bleibt, wie er war: sechs Zeilen ab 190 pt", async () => {
+    const sechs = ["Frau", "Erika Mustermann", "c/o Muster", "Hinterhaus", "Musterweg 1", "12345 Musterstadt"];
+    const pdf = await setzeBrief({ ...daten, empfaenger: sechs });
+    assert.deepEqual(await anschriftAusPdf(pdf), sechs);
+  });
+
+  test("Mahnung und Erinnerung aus dem Vorgang gehen mit Einschreiben in den Satz", () => {
+    const s = readFileSync(new URL("../lib/briefe.ts", import.meta.url), "utf8");
+    assert.match(s, /einschreiben: einschreiben !== "kein",\s*\}\);/);
   });
 });
 

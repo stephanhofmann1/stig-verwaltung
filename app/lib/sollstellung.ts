@@ -269,6 +269,41 @@ export function planeMonate(
 }
 
 /**
+ * Der Abrechnungsbeginn, nachdem der Mietbeginn geändert wurde.
+ *
+ * Bei übernommenen Altverträgen steht als Beginn anfangs oft nur der Tag,
+ * ab dem die eigenen Aufzeichnungen reichen -- der Vertrag selbst ist
+ * Jahre älter. Wird der Beginn dann auf das Vertragsdatum vorverlegt, darf
+ * das KEINE rückwirkenden Forderungen auslösen: planeMonate() rechnet ab
+ * max(beginn, abrechnung_ab), und ohne Abrechnungsbeginn legte der nächste
+ * Lauf für jeden Monat seit dem echten Einzug eine Sollstellung an, der
+ * keine erfasste Zahlung gegenübersteht (dasselbe Problem wie beim Import,
+ * siehe planeMonate).
+ *
+ * Deshalb:
+ *   - Ausdrücklich mitgeschickt (`gewuenscht`) gilt der.
+ *   - Sonst bleibt ein gesetzter Abrechnungsbeginn stehen.
+ *   - Fehlt er und rückt der Beginn nach vorn, wird der BISHERIGE Beginn
+ *     zum Abrechnungsbeginn -- abgerechnet wird ab demselben Monat wie
+ *     vorher.
+ *   - Liegt das Ergebnis nicht nach dem neuen Beginn, ist es überflüssig
+ *     (abgerechnet wird ohnehin ab Beginn) und wird null. Das hält auch die
+ *     Bedingung aus db/021 ein: abrechnung_ab >= beginn.
+ */
+export function abrechnungNachBeginn(
+  alt: { beginn: string; abrechnung_ab: string | null },
+  neuerBeginn: string,
+  gewuenscht: string | null = null,
+): string | null {
+  const basis =
+    gewuenscht ??
+    alt.abrechnung_ab ??
+    (neuerBeginn < alt.beginn ? alt.beginn : null);
+  if (basis === null || basis <= neuerBeginn) return null;
+  return basis;
+}
+
+/**
  * Erzeugt fehlende Sollstellungen bis einschließlich des angegebenen
  * Monats (voreingestellt: der laufende). Vorhandene bleiben unberührt.
  */

@@ -788,6 +788,7 @@ export default async function Mietverhaeltnisseite({
           id={id}
           beginn={kopf.beginn}
           stand={{
+            beginn: kopf.beginn,
             ende: kopf.ende,
             kaltmiete: kopf.kaltmiete,
             nebenkosten: kopf.nebenkosten,
@@ -800,6 +801,7 @@ export default async function Mietverhaeltnisseite({
             vertrag_datum: kopf.vertrag_datum,
             moeblierungszuschlag: kopf.moeblierung,
             kaution: kopf.kaution,
+            notizen: kopf.notizen,
           }}
           fehltVertrag={fehltVertrag}
           fehltWgb={fehltWgb}
