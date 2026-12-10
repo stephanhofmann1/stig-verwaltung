@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { berichtigeSollstellungen } from "@/lib/mietverlauf";
 import { query, one, tx } from "@/lib/db";
-import { erzeugeSollstellungen } from "@/lib/sollstellung";
+import { abrechnungNachBeginn, erzeugeSollstellungen } from "@/lib/sollstellung";
 import {
   alsE164,
   pruefeEmail,
@@ -9,6 +9,9 @@ import {
 } from "@/lib/kontaktdaten";
 
 export const dynamic = "force-dynamic";
+
+/** Ein Datum, wie es ein Datumsfeld schickt: JJJJ-MM-TT. */
+const DATUM = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * Stammdatenpflege: Mieter samt Mietverhaeltnis anlegen und aendern.
@@ -50,6 +53,9 @@ export async function POST(req: Request) {
     whatsapp_ok?: boolean;
     // Ab wann diese Verwaltung Soll stellt (übernommene Altverträge).
     abrechnung_ab?: string;
+    // Freitext am Mietverhältnis (Spalte notizen). Kam bisher nur über den
+    // Altdatenimport hinein und ließ sich danach nicht mehr berichtigen.
+    notizen?: string;
   } | null;
 
   if (!b?.aktion) {
@@ -130,26 +136,74 @@ export async function POST(req: Request) {
         if (!b.mietverhaeltnis_id) {
           return NextResponse.json({ fehler: "mietverhaeltnis_id fehlt" }, { status: 400 });
         }
-        await query(
-          `UPDATE mietverhaeltnis
-              SET ende = COALESCE($2::date, ende),
-                  kaltmiete = COALESCE($3::numeric, kaltmiete),
-                  nebenkosten = COALESCE($4::numeric, nebenkosten),
-                  zahlt_im_voraus = COALESCE($5::boolean, zahlt_im_voraus),
-                  zahlungsnotiz = COALESCE($6, zahlungsnotiz),
-                  abrechnung_ab = COALESCE($7::date, abrechnung_ab)
-            WHERE id = $1`,
-          [b.mietverhaeltnis_id, b.ende ?? null, b.kaltmiete ?? null,
-           b.nebenkosten ?? null, b.zahlt_im_voraus ?? null,
-           b.zahlungsnotiz?.trim() || null, b.abrechnung_ab ?? null],
-        );
+        // Mietbeginn. Ging bisher nur per SQL -- bei übernommenen
+        // Altverträgen stand dort oft nur der Beginn der eigenen
+        // Aufzeichnungen, und der echte Vertragsbeginn ließ sich nicht
+        // nachtragen. Wie er den Abrechnungsbeginn mitnimmt, damit keine
+        // rückwirkenden Forderungen entstehen: abrechnungNachBeginn().
+        const neuerBeginn = b.beginn?.trim() || null;
+        if (neuerBeginn !== null && !DATUM.test(neuerBeginn)) {
+          return NextResponse.json(
+            { fehler: "Mietbeginn bitte als Datum (JJJJ-MM-TT)" },
+            { status: 400 },
+          );
+        }
+        const geaendert = await tx(async (c) => {
+          let abrechnungAb = b.abrechnung_ab ?? null;
+          if (neuerBeginn !== null) {
+            const alt = await c.query<{
+              beginn: string;
+              abrechnung_ab: string | null;
+              ende: string | null;
+            }>(
+              `SELECT beginn::text, abrechnung_ab::text, ende::text
+                 FROM mietverhaeltnis WHERE id = $1 FOR UPDATE`,
+              [b.mietverhaeltnis_id],
+            );
+            const a = alt.rows[0];
+            if (!a) return "unbekannt" as const;
+            const ende = b.ende ?? a.ende;
+            if (ende && ende < neuerBeginn) return "ende_vor_beginn" as const;
+            abrechnungAb = abrechnungNachBeginn(a, neuerBeginn, b.abrechnung_ab ?? null);
+          }
+          await c.query(
+            `UPDATE mietverhaeltnis
+                SET ende = COALESCE($2::date, ende),
+                    kaltmiete = COALESCE($3::numeric, kaltmiete),
+                    nebenkosten = COALESCE($4::numeric, nebenkosten),
+                    zahlt_im_voraus = COALESCE($5::boolean, zahlt_im_voraus),
+                    zahlungsnotiz = COALESCE($6, zahlungsnotiz),
+                    -- Ohne neuen Beginn wie bisher: nur setzen, nie leeren.
+                    -- Mit neuem Beginn gilt, was abrechnungNachBeginn()
+                    -- errechnet hat, auch null ("ab Mietbeginn").
+                    abrechnung_ab = CASE WHEN $8::date IS NULL
+                                         THEN COALESCE($7::date, abrechnung_ab)
+                                         ELSE $7::date END,
+                    beginn = COALESCE($8::date, beginn)
+              WHERE id = $1`,
+            [b.mietverhaeltnis_id, b.ende ?? null, b.kaltmiete ?? null,
+             b.nebenkosten ?? null, b.zahlt_im_voraus ?? null,
+             b.zahlungsnotiz?.trim() || null, abrechnungAb, neuerBeginn],
+          );
+          return "ok" as const;
+        });
+        if (geaendert === "unbekannt") {
+          return NextResponse.json({ fehler: "Mietverhältnis unbekannt" }, { status: 404 });
+        }
+        if (geaendert === "ende_vor_beginn") {
+          return NextResponse.json(
+            { fehler: "Der Mietbeginn liegt nach dem Ende des Mietverhältnisses." },
+            { status: 400 },
+          );
+        }
         const soll = await erzeugeSollstellungen();
         // Wer den Abrechnungsbeginn nach hinten schiebt (uebernommenes
         // Objekt), will die Monate davor los sein -- die legt
         // erzeugeSollstellungen nicht an, raeumt sie aber auch nicht weg.
         // berichtigeSollstellungen entfernt Monate ausserhalb der
-        // Abrechnung, solange auf ihnen nichts bezahlt ist.
-        const berichtigung = b.abrechnung_ab || b.ende
+        // Abrechnung, solange auf ihnen nichts bezahlt ist. Dasselbe gilt
+        // für einen Mietbeginn, der nach hinten rückt.
+        const berichtigung = b.abrechnung_ab || b.ende || neuerBeginn
           ? await berichtigeSollstellungen(b.mietverhaeltnis_id)
           : null;
         return NextResponse.json({ ok: true, soll, berichtigung });
@@ -178,6 +232,9 @@ export async function POST(req: Request) {
        * Leeren geht ueber diesen Weg also nicht; das ist gewollt, weil ein
        * versehentlich leeres Formularfeld sonst einen gepflegten Wert
        * loeschen koennte.
+       *
+       * Die Notizen gehoeren nicht zu den Druckfeldern, laufen aber aus
+       * demselben Grund hier mit: Sie beruehren kein Geld.
        */
       case "vertragsdaten_aendern": {
         if (!b.mietverhaeltnis_id) {
@@ -203,7 +260,8 @@ export async function POST(req: Request) {
                     melde_zusatz        = COALESCE($3, melde_zusatz),
                     vertrag_datum       = COALESCE($4::date, vertrag_datum),
                     moeblierungszuschlag= COALESCE($5::numeric, moeblierungszuschlag),
-                    kaution             = COALESCE($6::numeric, kaution)
+                    kaution             = COALESCE($6::numeric, kaution),
+                    notizen             = COALESCE($7, notizen)
               WHERE id = $1`,
             [
               b.mietverhaeltnis_id,
@@ -212,6 +270,7 @@ export async function POST(req: Request) {
               b.vertrag_datum || null,
               b.moeblierungszuschlag ?? null,
               b.kaution ?? null,
+              b.notizen?.trim() || null,
             ],
           );
           // Passname, Geburtsdatum und Geburtsort haengen am Kontakt, nicht
