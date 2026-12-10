@@ -1,7 +1,12 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { planeMonate, type Anpassung, type Vertrag } from "../lib/sollstellung";
+import {
+  abrechnungNachBeginn,
+  planeMonate,
+  type Anpassung,
+  type Vertrag,
+} from "../lib/sollstellung";
 
 const v = (x: Partial<Vertrag>): Vertrag => ({
   id: "mv", beginn: "2007-06-15", ende: null, kaltmiete: "630", nebenkosten: "70",
@@ -33,6 +38,56 @@ describe("Miethistorie: was Monat für Monat zu stellen ist", () => {
     const plan = planeMonate(v({ ende: "2026-08-15", abrechnung_ab: "2026-07-01" }), [], bis("2026-10-01"));
     assert.deepEqual(plan.map((m) => m.monat), ["2026-07-01", "2026-08-01"]);
     assert.ok(plan[1].betrag < 700 && plan[1].notiz?.startsWith("Anteilig"));
+  });
+});
+
+describe("Mietbeginn berichtigen: keine rückwirkenden Forderungen", () => {
+  // Der Fall, für den es gebaut ist: Als Beginn stand der Tag, ab dem die
+  // eigenen Aufzeichnungen reichen (Oktober 2024), der Vertrag läuft aber
+  // seit April 2017.
+  const bisher = { beginn: "2024-10-01", abrechnung_ab: null };
+
+  test("Beginn nach vorn, ohne Abrechnungsbeginn: der alte Beginn wird es", () => {
+    const ab = abrechnungNachBeginn(bisher, "2017-04-01");
+    assert.equal(ab, "2024-10-01");
+    const plan = planeMonate(
+      v({ beginn: "2017-04-01", abrechnung_ab: ab }), [], bis("2024-12-01"));
+    assert.deepEqual(plan.map((m) => m.monat), ["2024-10-01", "2024-11-01", "2024-12-01"]);
+  });
+
+  test("ohne diese Regel kämen 90 Monate rückwirkend hinzu", () => {
+    const plan = planeMonate(
+      v({ beginn: "2017-04-01", abrechnung_ab: null }), [], bis("2024-12-01"));
+    assert.equal(plan[0].monat, "2017-04-01");
+    assert.equal(plan.length, 93);
+  });
+
+  test("ein gesetzter Abrechnungsbeginn bleibt stehen", () => {
+    assert.equal(
+      abrechnungNachBeginn({ beginn: "2024-10-01", abrechnung_ab: "2024-12-01" }, "2017-04-01"),
+      "2024-12-01");
+  });
+
+  test("ausdrücklich mitgeschickt gilt der mitgeschickte", () => {
+    assert.equal(abrechnungNachBeginn(bisher, "2017-04-01", "2023-01-01"), "2023-01-01");
+  });
+
+  test("Beginn nach hinten: abgerechnet wird ab Beginn", () => {
+    assert.equal(abrechnungNachBeginn(bisher, "2025-01-01"), null);
+    assert.equal(
+      abrechnungNachBeginn({ beginn: "2024-10-01", abrechnung_ab: "2024-12-01" }, "2025-01-01"),
+      null);
+  });
+
+  test("nie vor dem Beginn (Bedingung aus db/021)", () => {
+    assert.equal(abrechnungNachBeginn(bisher, "2017-04-01", "2016-01-01"), null);
+  });
+
+  test("die Stammdatenschnittstelle rechnet damit, wenn ein Beginn kommt", () => {
+    const r = readFileSync(new URL("../app/api/stammdaten/route.ts", import.meta.url), "utf8");
+    assert.match(r, /abrechnungAb = abrechnungNachBeginn\(a, neuerBeginn, b\.abrechnung_ab \?\? null\)/);
+    assert.match(r, /beginn = COALESCE\(\$8::date, beginn\)/);
+    assert.match(r, /FOR UPDATE/);
   });
 });
 
