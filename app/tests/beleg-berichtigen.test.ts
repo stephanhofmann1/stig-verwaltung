@@ -87,3 +87,11 @@ describe("Offene Belege auflisten (12.12.2026)", () => {
     assert.match(route, /bg\.bezahlt_ausserhalb IS NULL/);
   });
 });
+
+describe("Außerhalb bezahlt zählt nur den Rest (12.12.2026)", () => {
+  const paket = readFileSync(new URL("../lib/steuerpaket.ts", import.meta.url), "utf8");
+  test("Anzahlung über das Konto wird abgezogen", () => {
+    assert.match(paket, /AS rest/);
+    assert.match(paket, /betrag: r\.rest \?\? r\.betrag_brutto/);
+  });
+});

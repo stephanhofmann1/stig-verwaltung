@@ -255,10 +255,15 @@ export async function ladeJournal(jahr: number): Promise<Paket> {
     anlagegut: boolean | null;
     objekt: string | null;
     bezahlt_ausserhalb: string;
+    rest: string | null;
   }>(
     `SELECT bg.id, bg.ablage_pfad, bg.dateiname, bg.aussteller, bg.belegnummer,
             bg.belegdatum::text, bg.betrag_brutto::text, bg.kostenart,
-            bg.anlagegut, o.name AS objekt, bg.bezahlt_ausserhalb
+            bg.anlagegut, o.name AS objekt, bg.bezahlt_ausserhalb,
+            -- Teilweise über ein Konto bezahlt (z. B. Anzahlung): außerhalb
+            -- zählt nur der Rest, sonst stünde die Anzahlung doppelt da.
+            (bg.betrag_brutto - COALESCE((SELECT sum(bb.betrag) FROM belegbuchung bb
+                                            WHERE bb.beleg_id = bg.id), 0))::text AS rest
        FROM beleg bg
        LEFT JOIN objekt o ON o.id = bg.objekt_id
       WHERE bg.bezahlt_ausserhalb IS NOT NULL
@@ -268,6 +273,7 @@ export async function ladeJournal(jahr: number): Promise<Paket> {
   );
   const ausserhalb: AusserhalbZeile[] = [];
   for (const r of extra) {
+    if (r.rest !== null && Number(r.rest) <= 0.005) continue;
     let nr = nummern.get(r.id);
     if (nr === undefined) {
       nr = nummern.size + 1;
@@ -289,7 +295,7 @@ export async function ladeJournal(jahr: number): Promise<Paket> {
       belegdatum: r.belegdatum,
       aussteller: r.aussteller,
       belegnummer: r.belegnummer,
-      betrag: r.betrag_brutto,
+      betrag: r.rest ?? r.betrag_brutto,
       objekt: r.objekt,
       kostenart: r.kostenart,
       anlagegut: r.anlagegut,
