@@ -78,3 +78,12 @@ describe("Belege finden, um sie zu berichtigen", () => {
     assert.match(liste, /if \(!suche\) \{\s*return NextResponse\.json\(\{ vorschlaege: await schlageBelegeVor\(\) \}\);/);
   });
 });
+
+describe("Offene Belege auflisten (12.12.2026)", () => {
+  const route = readFileSync(new URL("../app/api/belege/route.ts", import.meta.url), "utf8");
+  test("?offen=1 liefert Belege ohne Betrag oder mit Rest", () => {
+    assert.match(route, /searchParams\.get\("offen"\) === "1"/);
+    assert.match(route, /bg\.betrag_brutto IS NULL/);
+    assert.match(route, /bg\.bezahlt_ausserhalb IS NULL/);
+  });
+});
