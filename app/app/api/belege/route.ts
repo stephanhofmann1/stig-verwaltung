@@ -19,7 +19,28 @@ export const dynamic = "force-dynamic";
  * dort steckte der Fehler, für den es diese Suche gibt. Nur lesen.
  */
 export async function GET(anfrage: Request) {
-  const suche = new URL(anfrage.url).searchParams.get("suche")?.trim();
+  const url = new URL(anfrage.url);
+  // ?offen=1: Belege ohne (volle) Zahlung -- vor allem solche ohne Betrag,
+  // wie sie der Maileingang anlegt. Ohne Betrag findet der Abgleich sie nie.
+  if (url.searchParams.get("offen") === "1") {
+    const offen = await query(
+      `SELECT bg.id, bg.aussteller, bg.belegnummer, bg.belegdatum::text,
+              bg.betrag_brutto::text, bg.kostenart, bg.objekt_id,
+              bg.bezahlt_ausserhalb, bg.dateiname, bg.angelegt_am::text,
+              COALESCE((SELECT sum(bb.betrag) FROM belegbuchung bb
+                         WHERE bb.beleg_id = bg.id), 0)::text AS zugeordnet
+         FROM beleg bg
+        WHERE bg.bezahlt_ausserhalb IS NULL
+          AND (bg.betrag_brutto IS NULL
+               OR abs(bg.betrag_brutto) - COALESCE((SELECT sum(bb.betrag) FROM belegbuchung bb
+                                                     WHERE bb.beleg_id = bg.id), 0) > 0.005)
+        ORDER BY bg.angelegt_am DESC
+        LIMIT 300`,
+      [],
+    );
+    return NextResponse.json({ belege: offen });
+  }
+  const suche = url.searchParams.get("suche")?.trim();
   if (!suche) {
     return NextResponse.json({ vorschlaege: await schlageBelegeVor() });
   }
