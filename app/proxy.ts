@@ -60,6 +60,10 @@ const OFFEN = [
   "/api/mieter/einladung",
   "/e/",
   "/api/mieter/anmelden",
+  // Zimmerbuchung und Warteliste (db/051). Der Schutz ist der Code im Link,
+  // den nur die angeschriebene Person bekommt.
+  "/buchen/",
+  "/warteliste/",
 ];
 
 /** Was ein Mieter sehen darf — alles andere ist Verwaltung. */

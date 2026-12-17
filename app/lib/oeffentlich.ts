@@ -44,6 +44,15 @@ export interface OeffentlicheEinheit {
    * er in diese Antwort und nicht in die Website.
    */
   hinweis: string | null;
+  /** Feste Kennung des Zimmers für die Website ("w9-3og-z1"), falls vergeben. */
+  schluessel: string | null;
+  /**
+   * Läuft heute ein Mietverhältnis? Nicht dasselbe wie "belegt": Ein gekündigtes
+   * Zimmer kann angeboten und bewohnt sein, ein vergebenes noch leer. Der
+   * WG-Plan der Website verteilt danach die Aufgaben. Wer dort wohnt, steht
+   * nirgends in dieser Antwort.
+   */
+  bewohnt: boolean;
 }
 
 export interface Zeile {
@@ -71,6 +80,7 @@ export interface Zeile {
   kuendigung_zum: string | null;
   /** Zimmer wird angeboten, ohne ein Einzugsdatum zuzusagen. */
   nachmieter_gesucht: boolean;
+  schluessel?: string | null;
 }
 
 /**
@@ -183,10 +193,16 @@ export async function verfuegbarkeit(objekt: string | null = null): Promise<{
             e.vermarktung,
             e.verfuegbar_ab::text,
             e.vermarktungshinweis,
-            e.belegung_gepflegt,
+            e.belegung_gepflegt, e.schluessel,
             (mv.id IS NOT NULL)                      AS laeuft,
             mv.ende::text,
-            (kuenftig.id IS NOT NULL)                AS vergeben,
+            -- Eine laufende Online-Buchung (db/051) zählt wie ein vergebenes
+            -- Zimmer: ab dem Angebot, bis die Frist verstreicht.
+            (kuenftig.id IS NOT NULL OR EXISTS (
+                SELECT 1 FROM zimmerbuchung b
+                 WHERE b.einheit_id = e.id
+                   AND (b.status IN ('unterschrieben','bezahlt')
+                        OR (b.status = 'angeboten' AND b.frist > now())))) AS vergeben,
             (kue.id IS NOT NULL)                     AS gekuendigt,
             kue.zum_datum::text                      AS kuendigung_zum,
             COALESCE(kue.nachmieter_gesucht, false)  AS nachmieter_gesucht
@@ -278,6 +294,8 @@ export async function verfuegbarkeit(objekt: string | null = null): Promise<{
       status,
       frei_ab: freiAb,
       hinweis,
+      schluessel: z.schluessel ?? null,
+      bewohnt: z.laeuft,
     };
   });
 

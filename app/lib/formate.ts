@@ -162,6 +162,7 @@ export function aktenzeichen(nummer: number): string {
  */
 const LAUF_NAMEN: Record<string, string> = {
   bankabruf: "Kontoabruf",
+  buchungen: "Zimmerbuchungen",
   mailabruf: "E-Mail-Abruf",
   agent: "Antwortentwürfe",
   nachfassen: "Nachfassen",

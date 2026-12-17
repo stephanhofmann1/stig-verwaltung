@@ -2,6 +2,7 @@ import { fuerAlleMandanten, pruefeSchluessel } from "@/lib/aufgabenlauf";
 import { zugaenge, hole, vermerke } from "@/lib/fints/holen";
 import { one } from "@/lib/db";
 import { uebernehmeSichere } from "@/lib/zuordnung";
+import { ordneKautionenEin } from "@/lib/zimmerbuchung";
 
 /**
  * Nächtlicher Umsatzabruf über FinTS.
@@ -53,6 +54,9 @@ export async function POST(req: Request) {
       // Nur zuordnen, wenn wirklich etwas Neues da ist -- ein Lauf ohne
       // neue Buchungen muss die Zuordnung nicht erneut durchrechnen.
       const etwasNeu = ergebnisse.some((e) => (e.neu ?? 0) > 0);
+      // Kautionen aus Online-Buchungen zuerst: Sonst hält der Abgleich sie
+      // über den Namen für eine Miete.
+      if (etwasNeu) await ordneKautionenEin();
       const zuordnung = etwasNeu ? await uebernehmeSichere() : null;
 
       return { zugaenge: liste.length, ergebnisse, zuordnung };

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { NaviZeichen, ZeichenAbmelden, ZeichenFunkeln, ZeichenMenue } from "./Zeichen";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { istGastseite } from "@/lib/gastseiten";
 
 /**
  * Die Hauptnavigation.
@@ -100,7 +101,7 @@ const GRUPPEN: Gruppe[] = [
         text: "Einheiten & Mieter",
         // Einheit und Mietverhältnis sind die Detailseiten dieser
         // Übersicht -- von ihr aus wird dorthin verzweigt.
-        auch: ["/einheit", "/mietverhaeltnis"],
+        auch: ["/einheit", "/mietverhaeltnis", "/mieterzugang", "/buchungen"],
       },
       { href: "/vorgaenge", text: "Vorgänge", auch: ["/vorgang"] },
     ],
@@ -285,7 +286,7 @@ export function Navi({ benutzer }: { benutzer: string | null }) {
    * die zehn verbotene Wege anbietet, ist auch ohne Datenabfluss falsch.
    * Abmelden bleibt -- gerade dort ist es der einzige Weg hinaus.
    */
-  const imMieterbereich = pfad === "/mieter" || pfad.startsWith("/mieter/");
+  const imMieterbereich = istGastseite(pfad);
 
   return (
     <>

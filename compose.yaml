@@ -118,6 +118,10 @@ services:
       # abbrechen. aufgaben.sh prüft den Wert selbst und sagt es im Log.
       AUFGABEN_SCHLUESSEL: ${AUFGABEN_SCHLUESSEL}
       TZ: Europe/Berlin
+      # Bei jeder Änderung an aufgaben.sh hochsetzen. compose erkennt nur
+      # geänderte Einstellungen, nicht den geänderten Inhalt einer
+      # eingehängten Datei; ohne das liefe der alte Zeitplan weiter.
+      STAND: "2026-12-17"
     volumes:
       - ./aufgaben.sh:/aufgaben.sh:ro
     command: >

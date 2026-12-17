@@ -1,3 +1,4 @@
+import { istGastseite } from "../lib/gastseiten";
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
@@ -483,7 +484,9 @@ describe("Fussnavigation: Ziele und Beschriftung", () => {
     // verbotene Wege anbietet, ist trotzdem falsch -- und am unteren
     // Rand waere sie der am leichtesten zu treffende Fehler.
     assert.match(naviBoden, /pfad === "\/anmelden"\) return null/);
-    assert.match(naviBoden, /pfad\.startsWith\("\/mieter\/"\)\) return null/);
+    assert.match(naviBoden, /if \(istGastseite\(pfad\)\) return null/);
+    for (const p of ["/mieter", "/mieter/anmelden", "/buchen/ABCD", "/warteliste/ABCD"]) assert.equal(istGastseite(p), true, p);
+    for (const p of ["/mieterzugang", "/mietenbuch", "/buchungen", "/cockpit"]) assert.equal(istGastseite(p), false, p);
     assert.match(naviBoden, /if \(!benutzer\) return null/);
   });
 

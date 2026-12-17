@@ -55,10 +55,21 @@ function sicher(t){
   return String(t == null ? '' : t)
     .replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
     .replace(/–/g, '-').replace(/…/g, '...')
+    // Die Standardschrift kennt nur westeuropäische Zeichen. Aus "Łukasz" oder
+    // "Şahin" soll "Lukasz" und "Sahin" werden, nicht "?ukasz".
+    .replace(/[ŁłŞşĞğİıĐđØø]/g, (z) => 'LlSsGgIiDdOo'['ŁłŞşĞğİıĐđØø'.indexOf(z)])
+    .replace(/[^\x00-\xFF€„“—·§]/g, (z) => z.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))
     .replace(/[^\x00-\xFF€„“—·§]/g, '?');
 }
 
-export async function mietvertrag(mv){
+/**
+ * @param {any} mv Mietverhältnis in der Form aus lib/vertragsdaten.ts (alsAltform)
+ * @param {any} online Nur bei der Online-Buchung (lib/zimmerbuchung.ts): { zahlbarBis,
+ *               ersteMiete, rate, referenz, besichtigt, freigabe: { am },
+ *               unterschrift: { png, am, email, protokoll } }. Ohne diese Angabe
+ *               entsteht der Vertrag Wort für Wort wie bisher, zum Ausdrucken.
+ */
+export async function mietvertrag(mv, online = null){
   const pdf  = await PDFDocument.create();
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
@@ -77,7 +88,7 @@ export async function mietvertrag(mv){
   const verzicht  = Number(v.kuendigungsverzichtMonate || 0);
   const verzEnde  = verzicht > 0 ? tagDavor(monateDazu(beginn, verzicht)) : null;
   const zugangBis = verzEnde ? monatsersterDavor(verzEnde, 2) : null;
-  const zahlungBis = tagDavor(beginn);
+  const zahlungBis = online ? tag(online.zahlbarBis) : tagDavor(beginn);
 
   const zimmer = e.zimmer || '';
   const fuss = sicher((zimmer ? 'Zimmer ' + zimmer + ' · ' : '') + (p.vollerName || ''));
@@ -112,6 +123,9 @@ export async function mietvertrag(mv){
     for (const z of umbrich(s, f, size, breite)){ text(z, x, y, size, f); y -= lead; }
   }
   function para(titel, inhalt){
+    // Die Online-Fassung ist etwas länger. Passt ein Absatz nicht mehr, kommt
+    // er auf die nächste Seite statt in die Fußzeile.
+    if (online && y - 10.5 - 10.6 * umbrich(inhalt, font, 8.6, BREITE).length < 104){ fusszeile(seitenNr, 0); neueSeite(); }
     text(titel, L, y, 9, bold); y -= 10.5;
     absatz(inhalt); y -= 4;
   }
@@ -182,7 +196,11 @@ export async function mietvertrag(mv){
   const raten = Number(ka.raten || 1);
   para('§4 Kaution',
     'Die Kaution beträgt ' + eur(ka.betrag) + '.'
-    + (raten > 1
+    + (online
+       ? ' Sie wird nach § 551 Abs. 2 BGB in drei Monatsraten gezahlt. Die erste Rate (' + eur(online.rate) + ') ist '
+         + 'zu Beginn des Mietverhältnisses fällig, die beiden weiteren mit den beiden folgenden Monatsmieten. Der '
+         + 'Mieter kann die erste Rate freiwillig früher zahlen.'
+       : raten > 1
        ? ' Nach § 551 Abs. 2 BGB kann sie in drei gleichen Monatsraten gezahlt werden; die erste Rate ist vor der '
          + 'Übergabe fällig.'
        : ' Sie ist vor der Übergabe in einer Summe fällig.')
@@ -190,13 +208,18 @@ export async function mietvertrag(mv){
     + '(§ 551 Abs. 3 BGB). Die Rückzahlung erfolgt nach Ende des Mietverhältnisses und Rückgabe des '
     + 'Zimmers, soweit keine Schäden oder Rückstände bestehen.');
 
-  absatz('Zahlung: Die erste Monatsmiete für ' + MONATE[beginn.getMonth()] + ' ' + beginn.getFullYear()
+  if (online){
+    absatz('Zahlung: Die erste Miete für ' + MONATE[beginn.getMonth()] + ' ' + beginn.getFullYear() + ' ('
+      + eur(online.ersteMiete) + (online.ersteMiete !== mi.gesamt ? ', anteilig ab Mietbeginn' : '') + ') ist bis zum '
+      + de(zahlungBis) + ' zu zahlen. Wird bis dahin freiwillig auch die erste Kautionsrate gezahlt, steht der Zugang '
+      + 'am Einzugstag ohne Wartezeit bereit:');
+  } else absatz('Zahlung: Die erste Monatsmiete für ' + MONATE[beginn.getMonth()] + ' ' + beginn.getFullYear()
     + ' (' + eur(mi.gesamt) + ') sowie ' + (raten > 1 ? 'mindestens die erste Kautionsrate' : 'die Kaution')
     + ' sollen bis zum ' + de(zahlungBis) + ' eingegangen sein:');
   for (const z of [
     'Kontoinhaber: ' + VERMIETER.firma + ' · Bank: ' + VERMIETER.bank,
     'IBAN: ' + VERMIETER.iban + ' · BIC: ' + VERMIETER.bic,
-    'Verwendungszweck: Zimmer ' + zimmer + ' Westanlage 9 – ' + (p.vollerName || '') + ' – Kaution und erste Miete'
+    online ? 'Verwendungszweck: ' + online.referenz : 'Verwendungszweck: Zimmer ' + zimmer + ' Westanlage 9 – ' + (p.vollerName || '') + ' – Kaution und erste Miete'
   ]){ text(z, L + 14, y, 8.6); y -= 10.5; }
   y -= 3;
   absatz('Die Übergabe des Zimmers erfolgt, sobald die erste Monatsmiete und '
@@ -222,16 +245,37 @@ export async function mietvertrag(mv){
 
   // Unterschriftsblock braucht rund 60 Punkt – sonst eigene Seite
   if (y < 158){ fusszeile(seitenNr, 0); neueSeite(); }
-  absatz('Zur Annahme dieses Mietvertrages bitte diese Seite unterschreiben und zurücksenden.');
+  if (online && y < 190){ fusszeile(seitenNr, 0); neueSeite(); }
+  const zeichnung = online && online.unterschrift ? online.unterschrift : null;
+  absatz(online
+    ? 'Dieser Vertrag wird online geschlossen. Der Vermieter hat ihn zur Unterschrift freigegeben, der Mieter '
+      + 'unterschreibt über seinen persönlichen Link. Beide erhalten die unterschriebene Fassung per E-Mail.'
+    : 'Zur Annahme dieses Mietvertrages bitte diese Seite unterschreiben und zurücksenden.');
   y -= 4;
-  text(VERMIETER.unterschriftsort + ', ' + de(vdatum), L, y, 8.6); y -= 26;
-  text('X', L + 300, y + 4, 10);
+  if (online){
+    text('Freigegeben am ' + online.freigabe.am, L, y, 8.6);
+    text(zeichnung ? 'Unterschrieben am ' + zeichnung.am : 'Noch nicht unterschrieben', L + 300, y, 8.6);
+    y -= 46;
+    text(VERMIETER.vertreter, L, y + 6, 12);
+    if (zeichnung){
+      const bild = await pdf.embedPng(zeichnung.png);
+      const f = Math.min(160 / bild.width, 38 / bild.height);
+      seite.drawImage(bild, { x: L + 304, y: y + 2, width: bild.width * f, height: bild.height * f });
+    }
+  } else {
+    text(VERMIETER.unterschriftsort + ', ' + de(vdatum), L, y, 8.6); y -= 26;
+    text('X', L + 300, y + 4, 10);
+  }
   seite.drawLine({ start: { x: L, y }, end: { x: L + 200, y }, thickness: 0.6, color: SCHWARZ });
   seite.drawLine({ start: { x: L + 300, y }, end: { x: W - R, y }, thickness: 0.6, color: SCHWARZ });
   y -= 10;
   text(VERMIETER.vertreter + ' (Vermieter)', L, y, 7.6);
   text((p.vollerName || '') + ' (Mieter)', L + 300, y, 7.6); y -= 9;
-  text('Bitte hier unterschreiben', L + 300, y, 7.6, font, GRAU);
+  if (!online) text('Bitte hier unterschreiben', L + 300, y, 7.6, font, GRAU);
+  if (zeichnung){
+    y -= 6;
+    for (const z of zeichnung.protokoll) absatz(z, { size: 7.4, lead: 9.2 });
+  }
   const letzteVertragsseite = seitenNr;
   fusszeile(seitenNr, 0);
 
@@ -248,7 +292,11 @@ export async function mietvertrag(mv){
     + VERMIETER.telefon + ', E-Mail ' + VERMIETER.email + ') mittels einer eindeutigen Erklärung (z. B. ein mit '
     + 'der Post versandter Brief oder eine E-Mail) über Ihren Entschluss, diesen Vertrag zu widerrufen, informieren. '
     + 'Sie können dafür das beigefügte Muster-Widerrufsformular verwenden, das jedoch nicht vorgeschrieben '
-    + 'ist. Zur Wahrung der Widerrufsfrist reicht es aus, dass Sie die Mitteilung über die Ausübung des '
+    + 'ist. '
+    + (online ? 'Sie können Ihr Widerrufsrecht auch online über Ihren persönlichen Buchungslink mit der Schaltfläche '
+      + '„Vertrag widerrufen“ ausüben. Nutzen Sie diese Funktion, übermitteln wir Ihnen unverzüglich per E-Mail eine '
+      + 'Eingangsbestätigung mit dem Inhalt der Erklärung sowie Datum und Uhrzeit ihres Eingangs. ' : '')
+    + 'Zur Wahrung der Widerrufsfrist reicht es aus, dass Sie die Mitteilung über die Ausübung des '
     + 'Widerrufsrechts vor Ablauf der Widerrufsfrist absenden.');
   para('Folgen des Widerrufs',
     'Wenn Sie diesen Vertrag widerrufen, haben wir Ihnen alle Zahlungen, die wir von Ihnen erhalten haben, '
@@ -260,8 +308,10 @@ export async function mietvertrag(mv){
     + 'haben Sie uns einen angemessenen Betrag zu zahlen, der dem Anteil der bis zu dem Zeitpunkt, zu dem Sie uns von '
     + 'der Ausübung des Widerrufsrechts unterrichten, bereits erbrachten Leistungen im Vergleich zum Gesamtumfang '
     + 'der im Vertrag vorgesehenen Leistungen entspricht.');
-  para('Hinweis',
-    'Diese Belehrung wird vorsorglich erteilt. Da Sie das Zimmer und die Wohnung vor Vertragsschluss besichtigt haben, '
+  para('Hinweis', online && !online.besichtigt
+    ? 'Sie haben das Zimmer vor Vertragsschluss nicht vor Ort besichtigt. Das vorstehende Widerrufsrecht steht Ihnen '
+      + 'deshalb gesetzlich zu (§§ 312 Abs. 4, 312g BGB).'
+    : 'Diese Belehrung wird vorsorglich erteilt. Da Sie das Zimmer und die Wohnung vor Vertragsschluss besichtigt haben, '
     + 'dürfte ein gesetzliches Widerrufsrecht nach § 312 Abs. 4 Satz 2 BGB nicht bestehen. Unabhängig davon '
     + 'räumt Ihnen der Vermieter das vorstehende Widerrufsrecht vertraglich ein.');
 
