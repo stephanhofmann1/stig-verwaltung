@@ -116,6 +116,9 @@ export default async function Stammdaten() {
         <Link href="/mieterzugang" className="verweis">
           Mieterbereich: einladen und einrichten
         </Link>
+        <Link href="/buchungen" className="verweis">
+          Zimmer anbieten, Buchungen und Warteliste
+        </Link>
       </div>
 
       <MieterFormular

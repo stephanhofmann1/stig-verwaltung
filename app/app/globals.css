@@ -4063,3 +4063,35 @@ a.posten.ohne-nummer { color: var(--fg); text-decoration: none; }
 .hausinfo-formular fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .hausinfo-formular legend { font-weight: 500; padding: 0; }
 .hakenraster { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0 var(--abstand-4); margin-top: var(--abstand-2); }
+
+/* --- 19. Zimmerbuchung (17.12.2026) ------------------------------------------
+   .buchung: der persönliche Link, meist auf dem Telefon. */
+.buchung { max-width: 34rem; margin: 0 auto; padding-top: var(--abstand-6); }
+.buchung h2 { margin-top: var(--abstand-6); }
+.buchung-ort { font-weight: 500; font-size: var(--t-gross, 1.125rem); margin: 0 0 var(--abstand-2); }
+.buchung-daten { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); column-gap: 0; margin: var(--abstand-4) 0; border-top: 1px solid var(--linie); }
+.buchung-daten dt, .buchung-daten dd { margin: 0; padding: 0.6875rem 0; border-bottom: 1px solid var(--linie); }
+.buchung-daten dt { color: var(--fg-leise); padding-right: var(--abstand-3); }
+.buchung-daten dd > span { display: block; font-size: var(--t-klein); color: var(--fg-leise); }
+.buchung-formular { display: grid; gap: var(--abstand-3); }
+.buchung-formular input { min-height: 2.75rem; }
+.buchung-formular [aria-invalid] { border-color: var(--fehl); }
+.buchung .haken { flex-wrap: nowrap; align-items: flex-start; margin-top: var(--abstand-3); line-height: 1.45; }
+.buchung .haken input { margin-top: 0.1875rem; }
+.buchung .knopfreihe + .hinweis { margin-top: var(--abstand-3); }
+.buchung p.buchung-klein { margin-top: var(--abstand-6); }
+.zahlangaben .knopf-klein { min-height: 2.25rem; border-radius: 999px; }
+.buchung-widerruf { margin-top: var(--abstand-6); padding-top: var(--abstand-4); border-top: 1px solid var(--linie); }
+.unterschriftsfeld canvas { display: block; width: 100%; height: 11rem; background: #fff; border: 1px solid var(--fg-leise); border-radius: var(--radius-m, 12px); touch-action: none; cursor: crosshair; }
+.zahlangaben { display: flex; flex-wrap: wrap; gap: var(--abstand-4); align-items: flex-start; margin: var(--abstand-4) 0; }
+.zahlangaben dl { flex: 1 1 18rem; min-width: 0; margin: 0; }
+.zahlangaben dl > div { padding: 0.5rem 0; border-bottom: 1px solid var(--linie); }
+.zahlangaben dt { font-size: var(--t-klein); color: var(--fg-leise); }
+.zahlangaben dd { margin: 0; display: flex; justify-content: space-between; align-items: center; gap: var(--abstand-3); overflow-wrap: anywhere; }
+.zahlangaben dd button { flex: none; }
+.zahlangaben figure { margin: 0; text-align: center; }
+.zahlangaben svg { width: 10.5rem; height: 10.5rem; background: #fff; border-radius: 8px; }
+.zahlangaben figcaption { font-size: var(--t-klein); color: var(--fg-leise); }
+@media (max-width: 40rem) { .zahlangaben figure { display: none; } }
+.buchungen .karte > p { margin: 0 0 var(--abstand-2); overflow-wrap: anywhere; }
+.buchungen form.karte h2 { margin-top: 0; }

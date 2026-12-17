@@ -71,6 +71,9 @@ while true; do
       # rechnen auf den Zahlungen, die er holt. Umgekehrt saehe eine
       # Zahlung von heute morgen aus wie ein Rueckstand.
       anstossen bankabruf
+      # Direkt nach dem Kontoabruf: Wer gezahlt hat, dessen Mieterbereich
+      # öffnet am Einzugstag (lib/zimmerbuchung.ts).
+      anstossen buchungen
       anstossen mailabruf
       anstossen agent
       anstossen nachfassen

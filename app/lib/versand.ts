@@ -560,11 +560,14 @@ export async function sendeSystemmail(opts: {
   an: string;
   betreff: string;
   text: string;
+  /** PDF-Anhänge, zum Beispiel der unterschriebene Mietvertrag. */
+  anhang?: { name: string; inhalt: Uint8Array }[];
 }): Promise<{ ok: boolean; fehler?: string }> {
   const key = process.env.RESEND_API_KEY;
   if (!key) {
     console.log(
-      `[systemmail] Trockenmodus — an ${opts.an}: ${opts.betreff}\n${opts.text}`,
+      `[systemmail] Trockenmodus — an ${opts.an}: ${opts.betreff}\n${opts.text}` +
+        (opts.anhang?.length ? `\n[Anhang: ${opts.anhang.map((a) => a.name).join(", ")}]` : ""),
     );
     return { ok: true };
   }
@@ -580,6 +583,9 @@ export async function sendeSystemmail(opts: {
       to: [opts.an],
       subject: opts.betreff,
       text: opts.text,
+      ...(opts.anhang?.length
+        ? { attachments: opts.anhang.map((a) => ({ filename: a.name, content: Buffer.from(a.inhalt).toString("base64") })) }
+        : {}),
     }),
   });
 

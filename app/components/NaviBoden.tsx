@@ -1,5 +1,6 @@
 "use client";
 
+import { istGastseite } from "@/lib/gastseiten";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { istAktiv, UNTEN, type Punkt } from "./Navi";
@@ -241,7 +242,7 @@ export function NaviBoden({ benutzer }: { benutzer: string | null }) {
      Leiste, die fünf verbotene Wege anbietet, ist trotzdem falsch, und
      am unteren Rand wäre sie der am leichtesten zu treffende Fehler der
      Anwendung. */
-  if (pfad === "/mieter" || pfad.startsWith("/mieter/")) return null;
+  if (istGastseite(pfad)) return null;
 
   return (
     /* aria-label trennt diese Navigation von der Hauptnavigation in der

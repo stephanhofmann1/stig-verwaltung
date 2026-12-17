@@ -1,5 +1,6 @@
 "use client";
 
+import { istGastseite } from "@/lib/gastseiten";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -153,8 +154,7 @@ export function Assistent() {
   if (
     pfad === "/anmelden" ||
     pfad === "/willkommen" ||
-    pfad === "/mieter" ||
-    pfad.startsWith("/mieter/")
+    istGastseite(pfad)
   ) {
     return null;
   }
