@@ -52,11 +52,23 @@ const OFFEN = [
   // Adresse geschickt, gilt eine Stunde und laesst sich einmal einloesen.
   "/mieter/anmelden",
   "/mieter/einloesen",
+  "/mieter/bestaetigen",
+  // Persoenliche Einladung (db/050). Ansehen verbraucht nichts, und wer eine
+  // Adresse eintraegt, bekommt den Zugang erst ueber die Mail an diese
+  // Adresse. /e/<code> ist nur die kurze Schreibweise fuer Briefe.
+  "/mieter/einladung/",
+  "/api/mieter/einladung",
+  "/e/",
   "/api/mieter/anmelden",
 ];
 
 /** Was ein Mieter sehen darf — alles andere ist Verwaltung. */
-const FUER_MIETER = ["/mieter"];
+const FUER_MIETER = [
+  "/mieter",
+  // Fehlte bis zum 17.12.2026: Jede Meldung aus dem Mieterbereich lief auf
+  // 403, bevor die Route sie sah.
+  "/api/mieter/meldung",
+];
 
 /**
  * Wege, die BEIDE Seiten brauchen.

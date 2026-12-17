@@ -4023,3 +4023,43 @@ a.posten.ohne-nummer { color: var(--fg); text-decoration: none; }
 }
 .knopf-klein:hover { background: var(--knopf-ueber, rgba(0,0,0,0.05)); }
 .knopf-klein:disabled { opacity: 0.5; cursor: default; }
+
+/* --- 18. Mieterbereich und seine Einrichtung (17.12.2026) ---------------------
+   .mieterseite: was der Mieter sieht, meist auf dem Telefon. Eine Spalte,
+   grosse Tippziele. .mieterzugang: die Karte je Mieter in der Verwaltung. */
+.mieterbereich { max-width: 40rem; margin: 0 auto; }
+.mieterbereich .abschnitt { margin-top: var(--abstand-6); }
+.mieterbereich > .sprachwahl { justify-content: flex-end; margin: 0 0 var(--abstand-3); }
+.mieterseite button,
+.mieterseite .knopf { min-height: 2.75rem; }
+.sprachwahl { display: flex; justify-content: center; gap: var(--abstand-2); margin-top: var(--abstand-6); }
+.sprachwahl button[aria-pressed="true"] { background: var(--fg); color: var(--grund); }
+.einladung-ort { font-weight: 500; margin: 0 0 var(--abstand-4); }
+.einladung-fuss { margin-top: var(--abstand-6) !important; }
+.hausinfos details {
+  background: var(--flaeche-ruhig);
+  border-radius: var(--radius-m, 12px);
+  margin-bottom: var(--abstand-2);
+}
+.hausinfos summary { padding: 0.8125rem var(--abstand-4); font-weight: 500; min-height: 2.75rem; }
+.hausinfo-text { white-space: pre-line; overflow-wrap: anywhere; margin: 0; padding: 0 var(--abstand-4) var(--abstand-4); }
+.unterlagen { list-style: none; padding: 0; margin: 0; }
+.unterlagen a { display: flex; align-items: center; min-height: 2.75rem; overflow-wrap: anywhere; }
+
+.zugangsliste { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); gap: var(--abstand-3); align-items: start; }
+.zugangsliste h3 { margin: 0 0 var(--abstand-2); font-size: var(--t-grund); }
+.mieterzugang > .unterzeile { display: flex; flex-wrap: wrap; gap: var(--abstand-1) var(--abstand-3); align-items: center; font-size: var(--t-klein); color: var(--fg-leise); overflow-wrap: anywhere; }
+.mieterzugang .haken { margin-top: var(--abstand-3); }
+.einladung-fertig { margin-top: var(--abstand-3); padding-top: var(--abstand-3); border-top: 1px solid var(--linie); }
+.einladung-fertig > p { margin: 0; }
+.einladung-fertig select { width: auto; }
+.einladung-fertig textarea { width: 100%; margin-top: var(--abstand-3); resize: vertical; }
+.haken { display: flex; flex-wrap: wrap; align-items: center; gap: var(--abstand-2); min-height: 2.25rem; font-weight: 400; color: var(--fg); cursor: pointer; }
+.haken input { width: 1.125rem; height: 1.125rem; min-height: 0; flex: none; margin: 0; }
+.freigabeliste { list-style: none; padding: 0; margin: var(--abstand-3) 0 0; }
+.freigabeliste li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 var(--abstand-4); padding: var(--abstand-1) 0; border-bottom: 1px solid var(--linie); }
+.freigabeliste a { overflow-wrap: anywhere; min-width: 0; }
+.hausinfo-formular { margin-top: var(--abstand-3); }
+.hausinfo-formular fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.hausinfo-formular legend { font-weight: 500; padding: 0; }
+.hakenraster { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0 var(--abstand-4); margin-top: var(--abstand-2); }

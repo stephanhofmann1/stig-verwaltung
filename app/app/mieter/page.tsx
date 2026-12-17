@@ -1,25 +1,19 @@
 import { Fragment } from "react";
 import { redirect } from "next/navigation";
-import { angemeldeteSitzung } from "@/lib/anmeldung";
 import {
   uebersicht,
   vorgaenge,
   mietAnzeige,
   zahlungsstand,
-  type ZahlStatus,
 } from "@/lib/mieter";
+import { one } from "@/lib/db";
 import { MieterMeldung } from "@/components/MieterMeldung";
-import { dokumenteFuer, mieterBezug } from "@/lib/dokumente";
-
-/** Beschriftung der Dokumentarten in der Sprache des Mieters. */
-const ARTEN_TEXT: Record<string, string> = {
-  grundriss: "Grundriss",
-  foto: "Foto",
-  mietvertrag: "Mietvertrag",
-  uebergabeprotokoll: "Übergabeprotokoll",
-  energieausweis: "Energieausweis",
-  sonstige: "Dokument",
-};
+import { MieterSprachwahl } from "@/components/MieterSprachwahl";
+import { darfSehen, dokumenteFuer, mieterBezug } from "@/lib/dokumente";
+import { hausinfosFuer, mieterSitzung } from "@/lib/mieterzugang";
+import { mieterSprache } from "@/lib/mietersprache";
+import { POSTEN_EN, TEXTE, type Sprache } from "@/lib/mietertexte";
+import { fehlendeFelder, fehlendeFelderWgb, vertragsdaten } from "@/lib/vertragsdaten";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Mieterbereich" };
@@ -32,24 +26,38 @@ function euro(wert: string | null): string {
   })} €`;
 }
 
-/**
- * Die Beschriftungen. Bewusst zurueckhaltend formuliert: Diese Zeilen liest
- * der Mieter, nicht die Verwaltung. "Offen" ist die einzige, die eine
- * Aufforderung enthaelt -- und sie erscheint nur, wenn der Monat faellig
- * ist UND Kontodaten vorliegen.
- */
-const TEXT: Record<ZahlStatus, string> = {
-  bezahlt: "eingegangen",
-  teilweise: "teilweise eingegangen",
-  offen: "noch nicht eingegangen",
-  nicht_faellig: "noch nicht fällig",
-  nicht_abgeglichen: "noch nicht abgeglichen",
-};
+const gebiet = (s: Sprache) => (s === "en" ? "en-GB" : "de-DE");
 
-const monatName = (iso: string) =>
-  new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric" }).format(
+const monatName = (iso: string, s: Sprache) =>
+  new Intl.DateTimeFormat(gebiet(s), { month: "long", year: "numeric" }).format(
     new Date(iso.slice(0, 10) + "T12:00:00Z"),
   );
+const tagName = (iso: string, s: Sprache) =>
+  new Date(iso.slice(0, 10) + "T12:00:00Z").toLocaleDateString(gebiet(s));
+
+/** Adressen in Hausinfos anklickbar machen -- ohne HTML zu übernehmen. */
+function mitVerweisen(text: string) {
+  return text.split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)])/).map((teil, i) =>
+    i % 2 === 1 ? (
+      <a key={i} href={teil} target="_blank" rel="noreferrer">
+        {teil.replace(/^https?:\/\//, "")}
+      </a>
+    ) : (
+      teil
+    ),
+  );
+}
+
+/** Lassen sich die beiden erzeugten Dokumente wirklich erzeugen? */
+async function erzeugbar(mv: string): Promise<{ vertrag: boolean; wgb: boolean }> {
+  try {
+    const d = await vertragsdaten(mv);
+    return { vertrag: fehlendeFelder(d).length === 0, wgb: fehlendeFelderWgb(d).length === 0 };
+  } catch (e) {
+    console.error("[mieter] Vertragsdaten:", (e as Error).message);
+    return { vertrag: false, wgb: false };
+  }
+}
 
 /**
  * Die Dokumente, die der Mieter sehen darf.
@@ -66,71 +74,176 @@ async function freigegebeneDokumente(mietverhaeltnisId: string) {
     einheit_id: bezug.einheit,
     objekt_id: bezug.objekt,
   });
-  return alle.filter((d) => d.mieter_sichtbar);
+  // darfSehen und nicht nur der Haken: Ein Dokument der Einheit kann am
+  // Mietverhältnis des Vormieters hängen. Die Route lehnt es ab, also
+  // gehört auch sein Titel nicht in diese Liste.
+  return alle.filter((d) => darfSehen(bezug, d));
 }
 
 export default async function Mieterbereich() {
-  const sitzung = await angemeldeteSitzung();
-  if (!sitzung || sitzung.rolle !== "mieter" || !sitzung.mietverhaeltnis) {
-    redirect("/mieter/anmelden");
-  }
+  const sitzung = await mieterSitzung();
+  if (!sitzung) redirect("/mieter/anmelden");
+  const mv = sitzung.mietverhaeltnis;
 
-  const [daten, faelle, stand, dokumente] = await Promise.all([
-    uebersicht(sitzung.mietverhaeltnis),
-    vorgaenge(sitzung.mietverhaeltnis),
-    zahlungsstand(sitzung.mietverhaeltnis),
-    // Nur die ausdrücklich freigegebenen. Der Bezug kommt aus der
-    // Datenbank, nicht aus der Anfrage -- und `mieter_sichtbar` ist bei
-    // jedem Dokument von Haus aus aus. Ein Übergabeprotokoll des
-    // Vormieters an derselben Wohnung fällt damit heraus.
-    freigegebeneDokumente(sitzung.mietverhaeltnis),
+  const [sprache, daten, faelle, schalter, dokumente, infos, kann] = await Promise.all([
+    mieterSprache(),
+    uebersicht(mv),
+    vorgaenge(mv),
+    one<{ zeigen: boolean }>(
+      `SELECT mieter_sieht_zahlungen AS zeigen FROM mietverhaeltnis WHERE id = $1`,
+      [mv],
+    ),
+    freigegebeneDokumente(mv),
+    hausinfosFuer(mv),
+    erzeugbar(mv),
   ]);
-
   if (!daten) redirect("/mieter/anmelden");
+  // Aus, solange die Verwaltung Monate noch klärt (db/050).
+  const stand = schalter?.zeigen ? await zahlungsstand(mv) : [];
 
+  const t = TEXTE[sprache];
   // Inklusivmiete oder aufgeteilt? Die Entscheidung steckt in
   // lib/mieter.ts, damit sie ohne Datenbank prueffaehig ist.
   const miete = mietAnzeige(daten);
+  const posten = (b: string) => (sprache === "en" ? (POSTEN_EN[b] ?? b) : b);
+
+  // Der eingescannte, unterschriebene Vertrag geht vor. Den erzeugten gibt
+  // es nur, wenn keiner da ist und er sich erzeugen lässt. Ein Verweis, der
+  // ins Leere führt, steht hier nicht.
+  const scan = dokumente.some((d) => d.art === "mietvertrag");
+  const unterlagen = [
+    ...(kann.vertrag && !scan ? [{ id: "v", name: t.vertrag, href: "/mieter/dokument/mietvertrag" }] : []),
+    ...(kann.wgb ? [{ id: "w", name: t.wgb, href: "/mieter/dokument/wohnungsgeberbestaetigung" }] : []),
+    ...dokumente.map((d) => ({
+      id: d.id,
+      name: d.bezeichnung ?? (d.art === "mietvertrag" ? t.vertrag : d.dateiname),
+      href: `/api/dokumente/${d.id}`,
+    })),
+  ];
 
   return (
-    // Schmale Spalte innerhalb des Rahmens. Fuer genau diesen Fall fehlt im
-    // Stylesheet eine Klasse (etwa .schmal) -- bis es sie gibt, bleibt die
-    // Breite als einziger Inline-Stil dieser Seite stehen.
-    <div style={{ maxWidth: "40rem", margin: "2rem auto 0" }}>
-      <h1>Hallo {daten.anzeigename}</h1>
+    <div className="mieterseite mieterbereich" lang={sprache}>
+      <MieterSprachwahl sprache={sprache} />
+      <h1>{t.hallo} {daten.anzeigename}</h1>
       <p className="hinweis">
-        {daten.objekt} · {daten.einheit}
-        {daten.etage ? ` · ${daten.etage}` : ""}
+        {daten.objekt}, {daten.einheit}
+        {daten.etage ? `, ${daten.etage}` : ""}
       </p>
 
+      {infos.length > 0 && (
+        <section className="abschnitt">
+          <h2>{t.haus}</h2>
+          <div className="hausinfos">
+            {infos.map((i, n) => (
+              <details key={n}>
+                <summary>{(sprache === "en" && i.titel_en) || i.titel}</summary>
+                <p className="hausinfo-text">
+                  {mitVerweisen((sprache === "en" && i.text_en) || i.text)}
+                </p>
+              </details>
+            ))}
+          </div>
+        </section>
+      )}
+
       <section className="abschnitt">
-        <h2>Ihr Mietverhältnis</h2>
+        <h2>{t.melden}</h2>
+        <MieterMeldung sprache={sprache} />
+      </section>
+
+      {faelle.length > 0 && (
+        <section className="abschnitt">
+          <h2>{t.meldungen}</h2>
+          <table>
+            <tbody>
+              {faelle.map((f) => (
+                <tr key={f.referenz}>
+                  <td>{f.betreff}</td>
+                  <td className="zeit">
+                    {f.status === "erledigt"
+                      ? t.m_erledigt
+                      : f.status === "wartet"
+                        ? t.m_wartet
+                        : t.m_offen}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      <section className="abschnitt">
+        <h2>{t.unterlagen}</h2>
+        {unterlagen.length === 0 ? (
+          <p className="hinweis">{t.keineUnterlagen}</p>
+        ) : (
+          <ul className="unterlagen">
+            {unterlagen.map((u) => (
+              <li key={u.id}>
+                <a href={u.href} target="_blank" rel="noreferrer">{u.name}</a>
+              </li>
+            ))}
+          </ul>
+        )}
+        {kann.wgb && <p className="hinweis">{t.wgbWozu}</p>}
+      </section>
+
+      {stand.length > 0 && (
+        <section className="abschnitt">
+          <h2>{t.zahlungen}</h2>
+          <table>
+            <tbody>
+              {stand.map((m) => (
+                <tr key={m.monat}>
+                  <td>{monatName(m.monat, sprache)}</td>
+                  <td className={m.status === "offen" ? undefined : "hinweis"}>
+                    {t[`st_${m.status}`]}
+                    {m.status === "bezahlt" && m.gezahlt_am
+                      ? ` ${t.am} ${tagName(m.gezahlt_am, sprache)}`
+                      : ""}
+                    {m.status === "teilweise"
+                      ? ` (${euro(String(m.gezahlt))} ${t.von} ${euro(String(m.soll))})`
+                      : ""}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {stand.some((m) => m.status === "nicht_abgeglichen") && (
+            <p className="hinweis">{t.abgleichErklaerung}</p>
+          )}
+        </section>
+      )}
+
+      <section className="abschnitt">
+        <h2>{t.mietverhaeltnis}</h2>
         <dl className="datenblatt">
-          <dt className="hinweis">Anschrift</dt>
+          <dt className="hinweis">{t.anschrift}</dt>
           <dd>
             {daten.strasse}, {daten.plz} {daten.ort}
           </dd>
-          <dt className="hinweis">Seit</dt>
-          <dd>{new Date(daten.beginn).toLocaleDateString("de-DE")}</dd>
+          <dt className="hinweis">{t.seit}</dt>
+          <dd>{tagName(daten.beginn, sprache)}</dd>
           {miete.inklusiv ? (
             <>
-              <dt className="hinweis">Miete</dt>
+              <dt className="hinweis">{t.miete}</dt>
               <dd>
                 {euro(String(miete.summe))}
-                <span className="hinweis"> · alles inklusive</span>
+                <span className="hinweis"> ({t.inklusive})</span>
               </dd>
             </>
           ) : (
             <>
               {miete.posten.map((p) => (
                 <Fragment key={p.bezeichnung}>
-                  <dt className="hinweis">{p.bezeichnung}</dt>
+                  <dt className="hinweis">{posten(p.bezeichnung)}</dt>
                   <dd>{euro(String(p.betrag))}</dd>
                 </Fragment>
               ))}
               {miete.posten.length > 1 && (
                 <>
-                  <dt className="hinweis">Zusammen</dt>
+                  <dt className="hinweis">{t.zusammen}</dt>
                   <dd>
                     <strong>
                       {euro(miete.summe === null ? null : String(miete.summe))}
@@ -141,112 +254,7 @@ export default async function Mieterbereich() {
             </>
           )}
         </dl>
-        <p className="hinweis">
-          Fällig bis zum dritten Werktag des Monats.
-        </p>
-      </section>
-
-      {stand.length > 0 && (
-        <section className="abschnitt">
-          <h2>Ihre Mietzahlungen</h2>
-          {/* Monat und Stand sind zwei Spalten derselben Zeile. Als Tabelle
-              bringt das Stylesheet Haarlinien, Zebrastreifen und fluchtende
-              Ziffern mit -- vorher stand beides als Inline-Stil im Markup.
-              Der Stand bleibt linksbündig: .betrag wäre richtig für eine
-              Zahl, setzt aber white-space: nowrap, und "teilweise
-              eingegangen (120,00 € von 580,00 €)" passt dann auf kein
-              Telefon. */}
-          <table>
-            <tbody>
-              {stand.map((m) => (
-                <tr key={m.monat}>
-                  <td>{monatName(m.monat)}</td>
-                  <td className={m.status === "offen" ? undefined : "hinweis"}>
-                    {TEXT[m.status]}
-                    {m.status === "bezahlt" && m.gezahlt_am
-                      ? ` am ${new Date(m.gezahlt_am).toLocaleDateString("de-DE")}`
-                      : ""}
-                    {m.status === "teilweise"
-                      ? ` (${euro(String(m.gezahlt))} von ${euro(String(m.soll))})`
-                      : ""}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="hinweis">
-            „Noch nicht abgeglichen" heißt, dass uns für diesen Monat noch
-            keine Kontoauszüge vorliegen — nicht, dass etwas offen ist.
-          </p>
-        </section>
-      )}
-
-      <section className="abschnitt">
-        <h2>Ihre Unterlagen</h2>
-        <ul>
-          <li>
-            <a href="/mieter/dokument/mietvertrag">Mietvertrag (PDF)</a>
-          </li>
-          <li>
-            <a href="/mieter/dokument/wohnungsgeberbestaetigung">
-              Wohnungsgeberbestätigung (PDF)
-            </a>
-          </li>
-        </ul>
-        <p className="hinweis">
-          Die Wohnungsgeberbestätigung brauchen Sie für die Anmeldung beim
-          Einwohnermeldeamt. Lässt sich ein Dokument nicht öffnen, fehlt in
-          Ihren Daten noch eine Angabe — melden Sie sich dann bei uns.
-        </p>
-      </section>
-
-      {dokumente.length > 0 && (
-        <section className="abschnitt">
-          <h2>Zu Ihrer Wohnung</h2>
-          <table>
-            <tbody>
-              {dokumente.map((d) => (
-                <tr key={d.id}>
-                  <td>
-                    <a href={`/api/dokumente/${d.id}`} target="_blank" rel="noreferrer">
-                      {d.bezeichnung ?? d.dateiname}
-                    </a>
-                  </td>
-                  <td className="hinweis">{ARTEN_TEXT[d.art] ?? d.art}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      )}
-
-      <section className="abschnitt">
-        <h2>Etwas melden</h2>
-        <MieterMeldung />
-      </section>
-
-      <section className="abschnitt">
-        <h2>Ihre Meldungen</h2>
-        {faelle.length === 0 ? (
-          <p className="hinweis">Noch nichts offen.</p>
-        ) : (
-          <table>
-            <tbody>
-              {faelle.map((f) => (
-                <tr key={f.referenz}>
-                  <td>{f.betreff}</td>
-                  <td className="zeit">
-                    {f.status === "erledigt"
-                      ? "erledigt"
-                      : f.status === "wartet"
-                        ? "Antwort unterwegs"
-                        : "offen"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+        {miete.summe !== null && <p className="hinweis">{t.faelligBis}</p>}
       </section>
     </div>
   );

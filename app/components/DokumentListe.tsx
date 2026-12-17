@@ -9,6 +9,7 @@ import {
   type DokAnzeige,
 } from "./DokumentArten";
 import { DokumentLoeschen } from "./DokumentLoeschen";
+import { DokumentFreigabe } from "./DokumentFreigabe";
 
 /**
  * Die hinterlegten Dokumente, die keine Bilder sind -- und die beiden, die
@@ -94,6 +95,7 @@ export function DokumentListe({
               <span className="marker">für den Mieter sichtbar</span>
             )}
             <a href={dokumentUrl(d.id, true)}>herunterladen</a>
+            {loeschbar && <DokumentFreigabe id={d.id} sichtbar={d.mieter_sichtbar} />}
             {loeschbar && <DokumentLoeschen id={d.id} was={titel(d)} />}
           </span>
         </div>
