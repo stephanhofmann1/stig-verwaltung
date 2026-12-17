@@ -1,6 +1,10 @@
 import { MieterAnmeldung } from "@/components/MieterAnmeldung";
+import { MieterSprachwahl } from "@/components/MieterSprachwahl";
+import { mieterSprache } from "@/lib/mietersprache";
+import { TEXTE } from "@/lib/mietertexte";
 
 export const metadata = { title: "Mieterbereich — Anmelden" };
+export const dynamic = "force-dynamic";
 
 export default async function MieterAnmelden({
   searchParams,
@@ -8,25 +12,15 @@ export default async function MieterAnmelden({
   searchParams: Promise<{ abgelaufen?: string }>;
 }) {
   const { abgelaufen } = await searchParams;
+  const sprache = await mieterSprache();
+  const t = TEXTE[sprache];
   return (
-    // Schmale Spalte innerhalb des Rahmens. Dafuer fehlt im Stylesheet eine
-    // Klasse (etwa .schmal); bis es sie gibt, bleibt die Breite als einziger
-    // Inline-Stil dieser Seite stehen. Die Typografie der Ueberschrift kommt
-    // aus globals.css -- h1 ist dort bereits gesetzt.
-    <div className="anmeldung">
-      <h1>Mieterbereich</h1>
-      {abgelaufen ? (
-        <p className="hinweis">
-          Der Link war abgelaufen oder schon benutzt. Fordern Sie einfach einen
-          neuen an.
-        </p>
-      ) : (
-        <p className="hinweis">
-          Kein Passwort nötig. Sie bekommen einen Link an die Adresse, die in
-          Ihrem Mietvertrag steht.
-        </p>
-      )}
-      <MieterAnmeldung />
+    <div className="anmeldung mieterseite" lang={sprache}>
+      <h1>{t.anmelden}</h1>
+      <p className="hinweis">{abgelaufen ? t.linkAlt : t.anmeldenText}</p>
+      <MieterAnmeldung sprache={sprache} />
+      <p className="hinweis einladung-fuss">{t.ersteMal}</p>
+      <MieterSprachwahl sprache={sprache} />
     </div>
   );
 }

@@ -237,7 +237,8 @@ export function Navi({ benutzer }: { benutzer: string | null }) {
 
   async function abmelden() {
     await fetch("/api/anmelden", { method: "DELETE" });
-    router.replace("/anmelden");
+    // Ein Mieter hat unter /anmelden kein Konto -- sein Weg zurück ist der Link.
+    router.replace(pfad === "/mieter" || pfad.startsWith("/mieter/") ? "/mieter/anmelden" : "/anmelden");
     router.refresh();
   }
 

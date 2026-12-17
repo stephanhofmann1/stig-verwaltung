@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { angemeldeteSitzung } from "@/lib/anmeldung";
+import { one } from "@/lib/db";
+import { sitzungGilt } from "@/lib/mieterzugang";
 import {
   darfSehen,
   darfSchreiben,
@@ -148,7 +150,9 @@ export async function GET(
   let zugang: Zugang = { rolle: sitzung.rolle };
   if (sitzung.rolle === "mieter") {
     const eigen =
-      sitzung.mietverhaeltnis && (await mieterBezug(sitzung.mietverhaeltnis));
+      sitzung.mietverhaeltnis &&
+      (await sitzungGilt(sitzung)) &&
+      (await mieterBezug(sitzung.mietverhaeltnis));
     if (!eigen) {
       return NextResponse.json({ fehler: "nicht berechtigt" }, { status: 403 });
     }
@@ -190,6 +194,33 @@ export async function GET(
       anhang,
     ),
   });
+}
+
+/**
+ * Für den Mieter sichtbar machen oder wieder zurücknehmen.
+ *
+ * Bis zum 17.12.2026 ließ sich der Haken nur beim Hochladen setzen. Die
+ * eingescannten Verträge lagen deshalb alle ohne ihn da.
+ */
+export async function PATCH(
+  req: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const sitzung = await angemeldeteSitzung();
+  if (!sitzung || !darfSchreiben(sitzung.rolle)) {
+    return NextResponse.json({ fehler: "nicht berechtigt" }, { status: 403 });
+  }
+  const { id } = await params;
+  const b = (await req.json().catch(() => null)) as { mieter_sichtbar?: unknown } | null;
+  if (!UUID.test(id) || typeof b?.mieter_sichtbar !== "boolean") {
+    return NextResponse.json({ fehler: "mieter_sichtbar (ja/nein) fehlt." }, { status: 400 });
+  }
+  const zeile = await one<{ id: string }>(
+    `UPDATE dokument SET mieter_sichtbar = $2 WHERE id = $1 RETURNING id`,
+    [id, b.mieter_sichtbar],
+  );
+  if (!zeile) return NextResponse.json({ fehler: "nicht gefunden" }, { status: 404 });
+  return NextResponse.json({ ok: true });
 }
 
 export async function DELETE(

@@ -30,14 +30,14 @@ export async function POST(req: Request) {
     if (!zugang) return immerGleich;
 
     const basis = `https://${process.env.DOMAIN ?? "stig-immobilien.de"}`;
-    const link = `${basis}/mieter/einloesen?token=${encodeURIComponent(zugang.token)}`;
+    const link = `${basis}/mieter/bestaetigen?token=${encodeURIComponent(zugang.token)}`;
 
     // Der Versand laeuft unter dem Mandanten, damit die Absenderadresse
     // die des jeweiligen Vermieters ist und nicht unsere.
     await mitMandant(zugang.daten.mandant_id, async () => {
       const r = await sendeSystemmail({
         an: email,
-        betreff: "Ihr Zugang zum Mieterbereich",
+        betreff: "Ihr Zugang zum Mieterbereich / Your login link",
         text: [
           `Hallo ${zugang.daten.anzeigename},`,
           "",
@@ -46,10 +46,12 @@ export async function POST(req: Request) {
           link,
           "",
           "Der Link gilt eine Stunde und lässt sich einmal verwenden.",
-          "Fordern Sie einfach einen neuen an, wenn er abgelaufen ist.",
+          "Haben Sie ihn nicht angefordert, können Sie diese Mail ignorieren.",
           "",
-          "Haben Sie den Link nicht angefordert, können Sie diese Mail",
-          "ignorieren — ohne Klick passiert nichts.",
+          "---",
+          "",
+          "This is your login link for the tenant area. It is valid for one",
+          "hour and works once. If you did not request it, ignore this email.",
         ].join("\n"),
       });
       if (!r.ok) console.error("[mieter/anmelden] Versand:", r.fehler);

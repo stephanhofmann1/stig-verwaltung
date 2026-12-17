@@ -25,6 +25,13 @@ export interface MieterSitzungsdaten {
   anzeigename: string;
 }
 
+/** Nach einer eingelösten Einladung steht hier, was neu hinterlegt wurde. */
+export interface Eingeloest extends MieterSitzungsdaten {
+  neue_email: string | null;
+  einheit: string;
+  objekt: string;
+}
+
 /** Im Link steht der Token, in der Datenbank nur sein Hash. */
 function hashe(token: string): string {
   return createHash("sha256").update(token).digest("hex");
@@ -56,10 +63,10 @@ export async function fordereZugangAn(
 /** Loest einen Link ein. Genau einmal; danach ist er verbraucht. */
 export async function loeseZugangEin(
   token: string,
-): Promise<MieterSitzungsdaten | null> {
+): Promise<Eingeloest | null> {
   if (!token || token.length < 20 || token.length > 200) return null;
-  const r = await pool.query<MieterSitzungsdaten>(
-    `SELECT mandant_id, mietverhaeltnis_id, anzeigename
+  const r = await pool.query<Eingeloest>(
+    `SELECT mandant_id, mietverhaeltnis_id, anzeigename, neue_email, einheit, objekt
        FROM mieter_zugang_einloesen($1)`,
     [hashe(token)],
   );

@@ -1,13 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { TEXTE, type Sprache } from "@/lib/mietertexte";
 
-export function MieterMeldung() {
+export function MieterMeldung({ sprache }: { sprache: Sprache }) {
+  const t = TEXTE[sprache];
+  const router = useRouter();
   const [betreff, setBetreff] = useState("");
   const [text, setText] = useState("");
   const [stand, setStand] = useState<"bereit" | "laeuft" | "fertig">("bereit");
   const [fehler, setFehler] = useState("");
-  const [referenz, setReferenz] = useState<number | null>(null);
 
   async function absenden(e: React.FormEvent) {
     e.preventDefault();
@@ -17,26 +20,21 @@ export function MieterMeldung() {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ betreff, text }),
-    });
-    const d = (await r.json().catch(() => ({}))) as {
-      ok?: boolean;
-      referenz?: number;
-      fehler?: string;
-    };
+    }).catch(() => null);
+    const d = ((await r?.json().catch(() => null)) ?? {}) as { ok?: boolean };
     if (d.ok) {
-      setReferenz(d.referenz ?? null);
       setStand("fertig");
+      // Damit die Meldung gleich unten in der Liste steht.
+      router.refresh();
     } else {
-      setFehler(d.fehler ?? "Das hat nicht geklappt.");
+      setFehler(t.nichtGeklappt);
       setStand("bereit");
     }
   }
 
   if (stand === "fertig") {
     return (
-      <p className="hinweis">
-        Angekommen{referenz ? ` als Vorgang ${referenz}` : ""}. Wir melden uns.
-      </p>
+      <p role="status">{t.angekommen}</p>
     );
   }
 
@@ -46,17 +44,17 @@ export function MieterMeldung() {
           Abstand zur naechsten Gruppe, und beides gehoert auch fuer einen
           Screenreader zusammen. Breite und Rand kommen aus .feld. */}
       <label htmlFor="betreff">
-        Worum geht es?
+        {t.worum}
         <input
           id="betreff"
           className="feld"
           value={betreff}
           onChange={(e) => setBetreff(e.target.value)}
-          placeholder="z. B. Heizung wird nicht warm"
+          placeholder={t.worumBeispiel}
         />
       </label>
       <label htmlFor="text">
-        Beschreibung
+        {t.beschreibung}
         <textarea
           id="text"
           className="feld"
@@ -72,7 +70,7 @@ export function MieterMeldung() {
         </p>
       )}
       <button type="submit" disabled={stand === "laeuft"}>
-        {stand === "laeuft" ? "Wird gesendet …" : "Melden"}
+        {stand === "laeuft" ? t.sendet : t.senden}
       </button>
     </form>
   );

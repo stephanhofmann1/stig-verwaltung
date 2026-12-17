@@ -27,6 +27,8 @@ import { DokumentHochladen } from "@/components/DokumentHochladen";
 import { briefeZumMietverhaeltnis } from "@/lib/briefe";
 import { BriefListe } from "@/components/BriefListe";
 import { MietverhaeltnisBearbeiten } from "@/components/MietverhaeltnisBearbeiten";
+import { zugangsstand } from "@/lib/mieterzugang";
+import { Mieterzugang } from "@/components/Mieterzugang";
 
 export const dynamic = "force-dynamic";
 
@@ -315,7 +317,10 @@ export default async function Mietverhaeltnisseite({
     // bleibt die Liste leer statt die Seite zu verlieren.
   }
 
-  const [alleDokumente, vorgaenge, briefeAnMieter] = await Promise.all([
+  const [zugang, vermieter, alleDokumente, vorgaenge, briefeAnMieter] = await Promise.all([
+    // Leer, wenn das Mietverhältnis beendet ist -- dann gibt es nichts einzuladen.
+    darfSchreiben ? zugangsstand({ mv: id }) : [],
+    one<{ name: string }>(`SELECT name FROM mandant WHERE id = aktueller_mandant()`),
     dokumenteFuer({ mietverhaeltnis_id: id }),
     vorgaengeZumMietverhaeltnis(kopf.kontakt_id, kopf.einheit_id, kopf.beginn),
     briefeZumMietverhaeltnis(id),
@@ -475,6 +480,16 @@ export default async function Mietverhaeltnisseite({
             : undefined
         }
       />
+
+      {/* --- Mieterbereich (17.12.2026) --- */}
+      {zugang[0] && (
+        <section id="mieterbereich">
+          <div className="titelzeile" style={{ marginTop: "2rem" }}>
+            <h2>Mieterbereich</h2>
+          </div>
+          <Mieterzugang stand={zugang[0]} absender={vermieter?.name ?? ""} />
+        </section>
+      )}
 
       {/* --- Laufzeit --- */}
       <div className="titelzeile" style={{ marginTop: "2rem" }}>

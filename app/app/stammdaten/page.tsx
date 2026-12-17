@@ -113,6 +113,9 @@ export default async function Stammdaten() {
         <Link href="/objekte" className="verweis">
           Objekte mit Soll, Belegung und Fläche
         </Link>
+        <Link href="/mieterzugang" className="verweis">
+          Mieterbereich: einladen und einrichten
+        </Link>
       </div>
 
       <MieterFormular

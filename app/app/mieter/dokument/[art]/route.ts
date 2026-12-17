@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { angemeldeteSitzung } from "@/lib/anmeldung";
+import { sitzungGilt } from "@/lib/mieterzugang";
 import { vertragFuer, wgbFuer } from "@/lib/vertragsdaten";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +33,10 @@ export async function GET(
   // Beides prüfen: Die Rolle allein genügt nicht, und ein Mieterzugang
   // ohne Mietverhältnis wäre ein Fehler, nicht eine leere Antwort.
   if (!sitzung || sitzung.rolle !== "mieter" || !sitzung.mietverhaeltnis) {
+    return NextResponse.json({ fehler: "nicht angemeldet" }, { status: 401 });
+  }
+  // Ausgezogen oder gesperrt: Die Sitzung ist noch da, der Zugang nicht.
+  if (!(await sitzungGilt(sitzung))) {
     return NextResponse.json({ fehler: "nicht angemeldet" }, { status: 401 });
   }
 

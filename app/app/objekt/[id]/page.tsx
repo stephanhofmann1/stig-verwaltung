@@ -21,6 +21,7 @@ import { LaufmieteVerlauf } from "@/components/LaufmieteVerlauf";
 import { Bildergalerie } from "@/components/Bildergalerie";
 import { DokumentListe } from "@/components/DokumentListe";
 import { DokumentHochladen } from "@/components/DokumentHochladen";
+import { HausinfoPflege, type HausinfoZeile } from "@/components/HausinfoPflege";
 import { angemeldeteSitzung } from "@/lib/anmeldung";
 
 export const dynamic = "force-dynamic";
@@ -93,6 +94,14 @@ export default async function Objektseite({
   const einheiten = await einheitenDesObjekts(id);
   const zahlen = objektKennzahlen(einheiten);
   const mitVertrag = eigeneMietverhaeltnisse(einheiten);
+
+  const hausinfos = darfSchreiben
+    ? await query<HausinfoZeile>(
+        `SELECT id, titel, titel_en, einheiten FROM hausinfo
+          WHERE objekt_id = $1 ORDER BY sortierung, titel`,
+        [id],
+      )
+    : [];
 
   const [dokumente, vorgaenge, fristZeilen] = await Promise.all([
     dokumenteFuer({ objekt_id: id }),
@@ -371,6 +380,25 @@ export default async function Objektseite({
             fehler={wirtschaft.laufmieteFehler}
           />
         </div>
+      )}
+
+      {/* --- Hausinfos (17.12.2026): was die Mieter in ihrem Bereich lesen --- */}
+      {darfSchreiben && (
+        <section id="hausinfos" className="abschnitt">
+          <div className="titelzeile">
+            <h2>Hausinfos für Mieter</h2>
+            <span className="zaehler ziffern">{hausinfos.length}</span>
+          </div>
+          <p className="hinweis">
+            WLAN, Türcodes, Müll, Notfall. Sichtbar im Mieterbereich nur für die Einheiten, die Sie auswählen.
+            Die Texte werden verschlüsselt gespeichert.
+          </p>
+          <HausinfoPflege
+            objektId={id}
+            infos={hausinfos}
+            einheiten={einheiten.map((e) => ({ id: e.id, name: e.bezeichnung, zimmer: !!e.eltern_id }))}
+          />
+        </section>
       )}
 
       {/* --- Dokumente --- */}

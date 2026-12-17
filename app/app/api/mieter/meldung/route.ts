@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { angemeldeteSitzung } from "@/lib/anmeldung";
+import { mieterSitzung } from "@/lib/mieterzugang";
 import { emailZuMietverhaeltnis } from "@/lib/mieter";
 import { mitMandant } from "@/lib/mandant";
 import { verarbeiteEingang } from "@/lib/eingang";
@@ -15,8 +15,8 @@ export const dynamic = "force-dynamic";
  * nicht in einem Postfach, sondern in der Akte.
  */
 export async function POST(req: Request) {
-  const sitzung = await angemeldeteSitzung();
-  if (!sitzung || sitzung.rolle !== "mieter" || !sitzung.mietverhaeltnis) {
+  const sitzung = await mieterSitzung();
+  if (!sitzung) {
     return NextResponse.json({ fehler: "nicht angemeldet" }, { status: 401 });
   }
 

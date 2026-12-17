@@ -10,6 +10,7 @@ import { createHmac, timingSafeEqual, randomBytes, scryptSync } from "node:crypt
 
 export const COOKIE = "stig_sitzung";
 const GUELTIG_TAGE = 14;
+const MIETER_TAGE = 30;
 
 export type Rolle = "verwalter" | "lesen" | "mieter";
 
@@ -39,6 +40,9 @@ export interface Sitzung {
    * Mandanten derselbe Wert, also kein Verlust.
    */
   heimat?: string;
+  /** Nur bei rolle="mieter": wann die Sitzung entstand (ms). Sitzungen von
+      vor einer Sperre gelten danach nicht mehr (mieter_sitzung_gilt). */
+  ausgestellt?: number;
 }
 
 function geheimnis(): string {
@@ -73,10 +77,11 @@ function signiere(nutzlast: string): string {
 }
 
 export function baueSitzung(s: Sitzung): string {
-  // Mieterzugaenge sind kurzlebig: Der Bereich zeigt Mietvertragsdaten, und
-  // ein neuer Link ist in zehn Sekunden angefordert. Vierzehn Tage waeren
-  // hier kein Komfort, sondern ein offenes Fenster auf fremden Geraeten.
-  const tage = s.rolle === "mieter" ? 1 : GUELTIG_TAGE;
+  // Mieter bleiben 30 Tage angemeldet (vorher einen). Der kurze Wert war
+  // der einzige Schutz, solange sich eine Sitzung nicht beenden liess. Seit
+  // db/050 prueft jeder Aufruf, ob der Zugang noch gilt (mieterSitzung in
+  // lib/mieterzugang.ts): Auszug und Sperre wirken sofort.
+  const tage = s.rolle === "mieter" ? MIETER_TAGE : GUELTIG_TAGE;
   const ablauf = Date.now() + tage * 86_400_000;
   // Der Name darf kein Trennzeichen enthalten. Sonst verschiebt ein
   // Name wie "stephan|x|…" alle folgenden Felder und bestimmt damit
@@ -128,9 +133,15 @@ export function pruefeSitzung(wert: string | undefined): Sitzung | null {
   // Cookies vor dem Umschalter aus.
   const daheim = heimat || mandant;
   return mv
-    ? { name, mandant, rolle, mietverhaeltnis: mv, heimat: daheim }
+    ? {
+        name, mandant, rolle, mietverhaeltnis: mv, heimat: daheim,
+        ...(rolle === "mieter"
+          ? { ausgestellt: Number(ablauf) - MIETER_TAGE * 86_400_000 }
+          : {}),
+      }
     : { name, mandant, rolle, heimat: daheim };
 }
 
 export const COOKIE_NAME = COOKIE;
 export const COOKIE_MAXALTER = GUELTIG_TAGE * 86_400;
+export const COOKIE_MAXALTER_MIETER = MIETER_TAGE * 86_400;

@@ -1,35 +1,33 @@
 "use client";
 
 import { useState } from "react";
+import { TEXTE, type Sprache } from "@/lib/mietertexte";
 
-export function MieterAnmeldung() {
+export function MieterAnmeldung({ sprache }: { sprache: Sprache }) {
+  const t = TEXTE[sprache];
   const [email, setEmail] = useState("");
   const [stand, setStand] = useState<"bereit" | "laeuft" | "fertig">("bereit");
-  const [hinweis, setHinweis] = useState("");
+  const [fehler, setFehler] = useState(false);
 
   async function absenden(e: React.FormEvent) {
     e.preventDefault();
     setStand("laeuft");
+    setFehler(false);
     const r = await fetch("/api/mieter/anmelden", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email }),
-    });
-    const d = (await r.json().catch(() => ({}))) as { hinweis?: string };
-    setHinweis(d.hinweis ?? "Der Link ist unterwegs, falls die Adresse hinterlegt ist.");
-    setStand("fertig");
+    }).catch(() => null);
+    setFehler(!r?.ok);
+    setStand(r?.ok ? "fertig" : "bereit");
   }
 
-  if (stand === "fertig") {
-    return (
-      <p className="hinweis">{hinweis}</p>
-    );
-  }
+  if (stand === "fertig") return <p role="status">{t.linkUnterwegs}</p>;
 
   return (
     <form onSubmit={absenden}>
       <label htmlFor="email">
-        E-Mail-Adresse aus dem Mietvertrag
+        {t.email}
         <input
           id="email"
           className="feld"
@@ -40,9 +38,12 @@ export function MieterAnmeldung() {
           onChange={(e) => setEmail(e.target.value)}
         />
       </label>
-      <button type="submit" disabled={stand === "laeuft"}>
-        {stand === "laeuft" ? "Einen Moment …" : "Link anfordern"}
-      </button>
+      {fehler && <p className="rueckmeldung" data-art="fehler">{t.nichtGeklappt}</p>}
+      <div className="knopfreihe">
+        <button type="submit" disabled={stand === "laeuft"}>
+          {stand === "laeuft" ? t.moment : t.linkAnfordern}
+        </button>
+      </div>
     </form>
   );
 }
