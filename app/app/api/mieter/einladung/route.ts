@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
+import { one } from "@/lib/db";
 import { mitMandant } from "@/lib/mandant";
-import { pruefeEmail, trageEmailEin } from "@/lib/mieterzugang";
+import { pruefeEmail, siehEinladung, trageEmailEin } from "@/lib/mieterzugang";
 import { sendeSystemmail } from "@/lib/versand";
 
 export const dynamic = "force-dynamic";
@@ -17,33 +18,47 @@ export async function POST(req: Request) {
   const email = pruefeEmail(String(b?.email ?? ""));
   if (!email) return NextResponse.json({ grund: "email" }, { status: 400 });
 
-  const e = await trageEmailEin(String(b?.code ?? ""), email);
-  if (e.ergebnis !== "ok") {
-    return NextResponse.json({ grund: e.ergebnis }, { status: e.ergebnis === "zu_oft" ? 429 : 409 });
+  const code = String(b?.code ?? "");
+  const ort = await siehEinladung(code);
+  const e = await trageEmailEin(code, email);
+  if (e.ergebnis !== "ok" || !ort) {
+    const grund = e.ergebnis === "ok" ? "ungueltig" : e.ergebnis;
+    return NextResponse.json({ grund }, { status: grund === "zu_oft" ? 429 : 409 });
   }
 
   const basis = `https://${process.env.DOMAIN ?? "stig-immobilien.de"}`;
   const link = `${basis}/mieter/bestaetigen?token=${encodeURIComponent(e.token)}`;
-  const r = await mitMandant(e.mandant, () =>
-    sendeSystemmail({
+  // Haus, Wohnung und Vermieter stehen ausdrücklich da. Die erste Fassung
+  // ("Bitte bestätigen", ein Link, zwei Sätze) hat GMX am 17.12.2026 trotz
+  // gültigem SPF, DKIM und DMARC als Spam einsortiert.
+  const r = await mitMandant(e.mandant, async () => {
+    const vermieter = await one<{ name: string }>(`SELECT name FROM mandant WHERE id = aktueller_mandant()`);
+    return sendeSystemmail({
       an: email,
-      betreff: "Bitte bestätigen: Ihr Mieterbereich / Please confirm your email",
+      betreff: `Ihr Mieterbereich für ${ort.objekt}, ${ort.einheit}`,
       text: [
         `Hallo ${e.anzeigename},`,
         "",
-        "mit diesem Link bestätigen Sie Ihre E-Mail-Adresse und öffnen Ihren Mieterbereich:",
+        `Sie haben diese E-Mail-Adresse gerade für Ihren Mieterbereich eingetragen (${ort.objekt}, ${ort.einheit}).`,
         "",
+        "Hier öffnen Sie Ihren Bereich:",
         link,
         "",
-        "Der Link gilt 24 Stunden. Haben Sie das nicht angefordert, können Sie diese Mail ignorieren.",
+        "Dort finden Sie Ihre Unterlagen und Infos zum Haus und können Schäden melden. Der Link gilt 24 Stunden. Danach melden Sie sich einfach mit dieser E-Mail-Adresse an.",
+        "",
+        "Haben Sie sich nicht eingetragen? Dann löschen Sie diese E-Mail. Es passiert nichts.",
+        "",
+        "Viele Grüße",
+        vermieter?.name ?? "Ihre Hausverwaltung",
         "",
         "---",
         "",
-        "Use the link above to confirm your email address and open your tenant area.",
-        "It is valid for 24 hours. If you did not request this, ignore this email.",
+        `Hello ${e.anzeigename},`,
+        "",
+        `you just entered this email address for your tenant area (${ort.objekt}, ${ort.einheit}). Use the link above to open it. It is valid for 24 hours. After that, just log in with this email address.`,
       ].join("\n"),
-    }),
-  ).catch((x) => ({ ok: false, fehler: String(x) }));
+    });
+  }).catch((x) => ({ ok: false, fehler: String(x) }));
   if (!r.ok) {
     console.error("[mieter/einladung] Versand:", r.fehler);
     return NextResponse.json({ grund: "versand" }, { status: 502 });

@@ -35,7 +35,7 @@ export function MieterEinladung({ code, sprache }: { code: string; sprache: Spra
         <p>
           {t.postfachText} <strong>{email.trim()}</strong>.
         </p>
-        <p className="hinweis">{t.postfachSpam}</p>
+        <p>{t.postfachSpam}</p>
         <button type="button" data-art="still" onClick={() => setStand("bereit")}>
           {t.andereAdresse}
         </button>
