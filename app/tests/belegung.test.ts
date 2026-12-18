@@ -160,6 +160,15 @@ describe("Belegung: Kuendigungen", () => {
     assert.equal(r.hinweis, "Einzug nach Absprache");
   });
 
+  test("ein eingetragenes Mietende schlägt die offene Nachmietersuche", () => {
+    const r = leiteStatusAb(
+      zeile({ laeuft: true, gekuendigt: true, kuendigung_zum: null, nachmieter_gesucht: true, ende: "2027-01-31" }),
+      GRENZE,
+    );
+    assert.equal(r.status, "bald");
+    assert.equal(r.freiAb, "2027-02-01");
+  });
+
   test("gekuendigt ohne Termin und ohne Nachmietersuche bleibt 'bald'", () => {
     const r = leiteStatusAb(
       zeile({ laeuft: true, gekuendigt: true, kuendigung_zum: null }),
