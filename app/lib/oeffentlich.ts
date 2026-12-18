@@ -118,12 +118,15 @@ export function leiteStatusAb(
     // Zugesagt ist zugesagt, auch wenn der Einzug noch aussteht.
     status = "belegt";
   } else if (z.laeuft) {
-    if (z.gekuendigt && z.kuendigung_zum) {
+    // Ein eingetragenes Mietende ist ein Termin, auch wenn die Kündigung
+    // selbst keinen nennt (Auszug nach Absprache vereinbart).
+    const termin = z.kuendigung_zum ?? z.ende;
+    if (z.gekuendigt && termin) {
       // Termin steht fest.
-      const zum = new Date(z.kuendigung_zum + "T00:00:00Z");
+      const zum = new Date(termin + "T00:00:00Z");
       if (zum <= grenze) {
         status = "bald";
-        freiAb = tagDanach(z.kuendigung_zum);
+        freiAb = tagDanach(termin);
       }
     } else if (z.gekuendigt && z.nachmieter_gesucht) {
       // Gekuendigt, Termin haengt am Nachmieter: Das Zimmer wird angeboten,

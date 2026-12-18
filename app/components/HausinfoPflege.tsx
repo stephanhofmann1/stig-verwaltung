@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 export interface HausinfoZeile {
@@ -107,8 +107,28 @@ export function HausinfoPflege({
     </div>
   );
 
+  const uebernahme = useUebernahme(einheiten);
+
   return (
     <>
+      {uebernahme.eintraege && (
+        <div className="einladung-fertig" role="status">
+          <p>
+            <strong>Aus der alten Website: {uebernahme.eintraege.length} Einträge mit Codes und WLAN</strong><br />
+            {uebernahme.eintraege.map((e) => `${e.titel} (${e.einheitName ?? "Wohnung nicht gefunden: " + e.einheit})`).join(", ")}
+          </p>
+          {uebernahme.fertig ? (
+            <p>{uebernahme.fertig}</p>
+          ) : (
+            <div className="knopfreihe">
+              <button type="button" disabled={uebernahme.laeuft} onClick={uebernahme.speichern}>
+                {uebernahme.laeuft ? "Wird gespeichert …" : "Alle übernehmen"}
+              </button>
+              <button type="button" data-art="still" onClick={uebernahme.verwerfen}>Verwerfen</button>
+            </div>
+          )}
+        </div>
+      )}
       {infos.length > 0 && (
         <div className="register">
           {infos.map((i) => (
@@ -180,4 +200,77 @@ export function HausinfoPflege({
       {fehler && <p className="rueckmeldung" data-art="fehler" role="alert">{fehler}</p>}
     </>
   );
+}
+
+/** Woher die Übernahme kommen darf: nur die Verwaltung der alten Website. */
+const ALTE_WEBSITE = "https://westanlage9.vercel.app";
+
+interface Uebernahmeeintrag {
+  einheit: string;
+  einheitName?: string;
+  einheitId?: string;
+  titel: string;
+  titel_en: string;
+  text: string;
+  text_en: string;
+}
+
+/**
+ * Codes und WLAN aus der alten Website (westanlage9.vercel.app/verwaltung).
+ *
+ * Die Verwaltung dort öffnet diese Seite und schickt die Einträge per
+ * postMessage, nachdem diese Seite "bereit" gemeldet hat. So stehen die Codes
+ * weder in einer Adresse noch im Verlauf, und niemand muss sie abtippen.
+ * Gespeichert wird erst mit "Alle übernehmen".
+ */
+function useUebernahme(einheiten: HausEinheit[]) {
+  const router = useRouter();
+  const [eintraege, setEintraege] = useState<Uebernahmeeintrag[] | null>(null);
+  const [laeuft, setLaeuft] = useState(false);
+  const [fertig, setFertig] = useState("");
+
+  useEffect(() => {
+    if (!window.opener) return;
+    const nimm = (e: MessageEvent) => {
+      if (e.origin !== ALTE_WEBSITE || e.data?.art !== "hausinfo-uebernahme" || !Array.isArray(e.data.eintraege)) return;
+      const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+      setEintraege(
+        (e.data.eintraege as Uebernahmeeintrag[]).slice(0, 20).map((x) => {
+          const treffer = einheiten.find((h) => !h.zimmer && norm(h.name) === norm(String(x.einheit)));
+          return {
+            einheit: String(x.einheit), einheitName: treffer?.name, einheitId: treffer?.id,
+            titel: String(x.titel).slice(0, 80), titel_en: String(x.titel_en ?? "").slice(0, 80),
+            text: String(x.text).slice(0, 4000), text_en: String(x.text_en ?? "").slice(0, 4000),
+          };
+        }),
+      );
+      setFertig("");
+    };
+    window.addEventListener("message", nimm);
+    window.opener.postMessage({ art: "hausinfo-bereit" }, ALTE_WEBSITE);
+    return () => window.removeEventListener("message", nimm);
+  }, [einheiten]);
+
+  async function speichern() {
+    if (!eintraege) return;
+    setLaeuft(true);
+    const objekt = window.location.pathname.split("/")[2];
+    let ok = 0;
+    const fehlt: string[] = [];
+    for (const e of eintraege) {
+      if (!e.einheitId) { fehlt.push(e.einheit); continue; }
+      const r = await fetch("/api/hausinfo", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ objekt_id: objekt, titel: e.titel, titel_en: e.titel_en, text: e.text, text_en: e.text_en, einheiten: [e.einheitId] }),
+      }).catch(() => null);
+      if (r?.ok) ok++;
+      else fehlt.push(e.einheit);
+    }
+    setLaeuft(false);
+    setFertig(`${ok} übernommen.${fehlt.length ? ` Nicht übernommen: ${fehlt.join(", ")}.` : ""}`);
+    router.refresh();
+  }
+
+  return { eintraege, laeuft, fertig, speichern, verwerfen: () => setEintraege(null) };
 }
